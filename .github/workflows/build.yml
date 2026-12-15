@@ -1,0 +1,31 @@
+name: Build PSP EBOOT
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Build with PSP SDK
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/src" \
+            -w /src \
+            pspdev/pspdev:latest \
+            sh -lc 'make clean && make'
+
+      - name: Upload PSP files
+        uses: actions/upload-artifact@v4
+        with:
+          name: BATTLE-ZONE-PSP-EBOOT
+          path: |
+            EBOOT.PBP
+            arena.elf
+          if-no-files-found: error
+          retention-days: 14
