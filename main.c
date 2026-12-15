@@ -1,4 +1,4 @@
-/* Arena Gladiador - versao 3: chao com textura, arena redonda, casas, torre, movimento, camara e colisoes */
+/* Arena Gladiador - versao 4: texturas, formas redondas, arena redonda, casas, torre, movimento, camara e colisoes */
 #include <pspkernel.h>
 #include <pspdisplay.h>
 #include <pspctrl.h>
@@ -14,12 +14,125 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
 #define DEGRAU 0.45f  /* altura que se sobe sem saltar */
 #define RGB(r,g,b) (0xFF000000u | ((b) << 16) | ((g) << 8) | (r))
 
-static unsigned int __attribute__((aligned(16))) lista[524288];
+static unsigned int __attribute__((aligned(16))) lista[786432];
 static volatile int sair = 0;
 
 typedef struct { unsigned int cor; float x, y, z; } Vertice;
 /* bloco solido: centro (x,z), meias larguras, altura da base e do topo */
 typedef struct { float x, z, lx, lz, base, topo; unsigned int cor; } Bloco;
+static unsigned int __attribute__((aligned(16))) tex_pedra[64 * 64];
+static unsigned int __attribute__((aligned(16))) tex_madeira[64 * 64];
+static unsigned int __attribute__((aligned(16))) tex_lisa[8 * 8];
+#define FORMATO (GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D)
+
+typedef struct { float u, v; unsigned int cor; float x, y, z; } VerticeTex;
+
+static unsigned int sombra(unsigned int c, float f)
+{
+    int r = (int)((c & 255) * f), g = (int)(((c >> 8) & 255) * f), b = (int)(((c >> 16) & 255) * f);
+    return RGB(r, g, b);
+}
+
+static void usar_textura(const unsigned int *t)
+{
+    int lado = (t == tex_lisa) ? 8 : 64;
+    sceGuTexImage(0, lado, lado, lado, t);
+}
+
+static void vert(VerticeTex *p, float u, float v, unsigned int cor, float x, float y, float z)
+{
+    p->u = u; p->v = v; p->cor = cor; p->x = x; p->y = y; p->z = z;
+}
+
+/* Caixa com base em y, centro (x,z) e meias larguras (lx,lz) */
+static void caixa(float x, float y, float z, float lx, float h, float lz, unsigned int cor)
+{
+    static const unsigned char faces[6][4] = {
+        {4,5,7,6}, {0,1,3,2}, {1,3,7,5}, {0,2,6,4}, {2,3,7,6}, {0,1,5,4}
+    };
+    static const float luz[6] = { 1.0f, 0.45f, 0.85f, 0.65f, 0.75f, 0.55f };
+    static const int ordem[6] = { 0,1,2, 0,2,3 };
+    static const int cu[4] = { 0,1,1,0 }, cv[4] = { 0,0,1,1 };
+    VerticeTex *v = (VerticeTex *)sceGuGetMemory(36 * sizeof(VerticeTex));
+    int f, i, n = 0;
+
+    for (f = 0; f < 6; f++) {
+        float largo = (f < 2) ? 2 * lx : (f < 4) ? 2 * lz : 2 * lx;
+        float alto  = (f < 2) ? 2 * lz : h;
+        for (i = 0; i < 6; i++) {
+            int q = ordem[i], k = faces[f][q];
+            vert(&v[n++], cu[q] * largo * 0.5f, cv[q] * alto * 0.5f, sombra(cor, luz[f]),
+                 x + ((k & 1) ? lx : -lx), y + ((k & 4) ? h : 0), z + ((k & 2) ? lz : -lz));
+        }
+    }
+    sceGumDrawArray(GU_TRIANGLES, FORMATO, 36, 0, v);
+}
+
+/* cilindro/cone de 8 lados, da altura y ate y+h, com raio r1 em baixo e r2 em cima */
+static void cilindro(float x, float y, float z, float r1, float r2, float h, unsigned int cor)
+{
+    VerticeTex *v = (VerticeTex *)sceGuGetMemory(8 * 9 * sizeof(VerticeTex));
+    int i, n = 0;
+    for (i = 0; i < 8; i++) {
+        float a = i * GU_PI / 4, b = (i + 1) * GU_PI / 4;
+        float ax = sinf(a), az = cosf(a), bx = sinf(b), bz = cosf(b);
+        unsigned int ca = sombra(cor, 0.7f + 0.3f * sinf(a + 0.8f));
+        unsigned int cb = sombra(cor, 0.7f + 0.3f * sinf(b + 0.8f));
+        vert(&v[n++], i * 0.25f, 0, ca, x + ax * r1, y, z + az * r1);
+        vert(&v[n++], (i + 1) * 0.25f, 0, cb, x + bx * r1, y, z + bz * r1);
+        vert(&v[n++], (i + 1) * 0.25f, h * 0.5f, cb, x + bx * r2, y + h, z + bz * r2);
+        vert(&v[n++], i * 0.25f, 0, ca, x + ax * r1, y, z + az * r1);
+        vert(&v[n++], (i + 1) * 0.25f, h * 0.5f, cb, x + bx * r2, y + h, z + bz * r2);
+        vert(&v[n++], i * 0.25f, h * 0.5f, ca, x + ax * r2, y + h, z + az * r2);
+        vert(&v[n++], 0, 0, cor, x, y + h, z);                 /* tampa */
+        vert(&v[n++], 1, 0, cor, x + ax * r2, y + h, z + az * r2);
+        vert(&v[n++], 1, 1, cor, x + bx * r2, y + h, z + bz * r2);
+    }
+    sceGumDrawArray(GU_TRIANGLES, FORMATO, n, 0, v);
+}
+
+/* bola achatada ou alongada: raio r, meia altura ry */
+static void bola(float x, float y, float z, float r, float ry, unsigned int cor)
+{
+    static const float anel[5] = { 0.0f, 0.7f, 1.0f, 0.7f, 0.0f };
+    static const float alt[5]  = { -1.0f, -0.7f, 0.0f, 0.7f, 1.0f };
+    int i;
+    for (i = 0; i < 4; i++)
+        cilindro(x, y + alt[i] * ry, z, r * anel[i], r * anel[i + 1],
+                 (alt[i + 1] - alt[i]) * ry, sombra(cor, 0.7f + 0.1f * i));
+}
+
+/* mancha escura no chao */
+static void sombra_chao(float x, float y, float z, float r)
+{
+    VerticeTex *v = (VerticeTex *)sceGuGetMemory(8 * 3 * sizeof(VerticeTex));
+    int i, n = 0;
+    for (i = 0; i < 8; i++) {
+        float a = i * GU_PI / 4, b = (i + 1) * GU_PI / 4;
+        vert(&v[n++], 0, 0, 0x70000000u, x, y + 0.03f, z);
+        vert(&v[n++], 0, 0, 0x20000000u, x + sinf(a) * r, y + 0.03f, z + cosf(a) * r);
+        vert(&v[n++], 0, 0, 0x20000000u, x + sinf(b) * r, y + 0.03f, z + cosf(b) * r);
+    }
+    usar_textura(tex_lisa);
+    sceGuEnable(GU_BLEND);
+    sceGuDepthMask(GU_TRUE);
+    sceGumDrawArray(GU_TRIANGLES, FORMATO, n, 0, v);
+    sceGuDepthMask(GU_FALSE);
+    sceGuDisable(GU_BLEND);
+}
+
+/* divide pecas grandes: a PSP falha com triangulos muito grandes */
+static void peca(float x, float y, float z, float lx, float h, float lz, unsigned int cor)
+{
+    int i, j, nx = (int)(lx / 1.3f) + 1, nz = (int)(lz / 1.3f) + 1;
+    for (i = 0; i < nx; i++)
+        for (j = 0; j < nz; j++)
+            caixa(x - lx + (2 * i + 1) * lx / nx, y, z - lz + (2 * j + 1) * lz / nz,
+                  lx / nx, h, lz / nz, cor);
+}
+
+/* textura de areia gerada pelo proprio jogo (sem ficheiros) */
+static unsigned int __attribute__((aligned(16))) areia[64 * 64];
 
 #define MAX_BLOCOS 220
 static Bloco blocos[MAX_BLOCOS];
@@ -31,6 +144,13 @@ static const float casas[4][3] = {
 };
 static const float arvores[6][2] = {
     {-8, -18}, {8, 18}, {-25, 0}, {25, 0}, {9, -19}, {-9, 19}
+};
+
+static const float barris[8][2] = {
+    {-7, 5}, {-6, 5.6f}, {7, -5}, {6, -5.6f}, {-20, -18}, {20, 18}, {13, -17}, {-13, 17}
+};
+static const float palmeiras[8][2] = {
+    {-11, -25}, {11, -25}, {-11, 25}, {11, 25}, {-27, -9}, {27, -9}, {-27, 9}, {27, 9}
 };
 
 static void solido(float x, float z, float lx, float lz, float base, float topo, unsigned int cor)
@@ -85,53 +205,14 @@ static void criar_mapa(void)
     solido( 0, -15, 2.5f, 0.4f, 0, 1.0f, pedra);
 
     for (i = 0; i < 6; i++)                                   /* troncos */
-        solido(arvores[i][0], arvores[i][1], 0.35f, 0.35f, 0, 2.6f, RGB(105,75,45));
-}
-
-static unsigned int sombra(unsigned int c, float f)
-{
-    int r = (int)((c & 255) * f), g = (int)(((c >> 8) & 255) * f), b = (int)(((c >> 16) & 255) * f);
-    return RGB(r, g, b);
-}
-
-/* Caixa com base em y, centro (x,z) e meias larguras (lx,lz) */
-static void caixa(float x, float y, float z, float lx, float h, float lz, unsigned int cor)
-{
-    static const unsigned char faces[6][4] = {
-        {4,5,7,6}, {0,1,3,2}, {1,3,7,5}, {0,2,6,4}, {2,3,7,6}, {0,1,5,4}
-    };
-    static const float luz[6] = { 1.0f, 0.4f, 0.8f, 0.6f, 0.7f, 0.5f };
-    static const int ordem[6] = { 0,1,2, 0,2,3 };
-    Vertice *v = (Vertice *)sceGuGetMemory(36 * sizeof(Vertice));
-    int f, i, n = 0;
-
-    for (f = 0; f < 6; f++) {
-        for (i = 0; i < 6; i++) {
-            int k = faces[f][ordem[i]];
-            v[n].cor = sombra(cor, luz[f]);
-            v[n].x = x + ((k & 1) ? lx : -lx);
-            v[n].y = y + ((k & 4) ? h : 0);
-            v[n].z = z + ((k & 2) ? lz : -lz);
-            n++;
-        }
+        solido(arvores[i][0], arvores[i][1], 0.35f, 0.35f, 0, 2.6f, 0);
+    for (i = 0; i < 8; i++) {
+        solido(barris[i][0], barris[i][1], 0.45f, 0.45f, 0, 1.0f, 0);
+        solido(palmeiras[i][0], palmeiras[i][1], 0.3f, 0.3f, 0, 4.0f, 0);
     }
-    sceGumDrawArray(GU_TRIANGLES,
-        GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 36, 0, v);
 }
 
-/* divide pecas grandes: a PSP falha com triangulos muito grandes */
-static void peca(float x, float y, float z, float lx, float h, float lz, unsigned int cor)
-{
-    int i, j, nx = (int)(lx / 1.3f) + 1, nz = (int)(lz / 1.3f) + 1;
-    for (i = 0; i < nx; i++)
-        for (j = 0; j < nz; j++)
-            caixa(x - lx + (2 * i + 1) * lx / nx, y, z - lz + (2 * j + 1) * lz / nz,
-                  lx / nx, h, lz / nz, cor);
-}
 
-/* textura de areia gerada pelo proprio jogo (sem ficheiros) */
-static unsigned int __attribute__((aligned(16))) areia[64 * 64];
-typedef struct { float u, v; unsigned int cor; float x, y, z; } VerticeTex;
 
 static void criar_textura(void)
 {
@@ -154,21 +235,28 @@ static void criar_textura(void)
             areia[j * 64 + i] = RGB(v, v, v);
         }
     }
+    for (j = 0; j < 64; j++) {
+        for (i = 0; i < 64; i++) {
+            int fiada = j / 16, ic = (i + (fiada & 1) * 16) % 64;
+            int v = 195 + ((ic / 32 + fiada * 3) % 4) * 14 + ACASO / 10;  /* blocos */
+            if (j % 16 < 2 || ic % 32 < 2) v = 130;                       /* juntas */
+            if (v > 255) v = 255;
+            tex_pedra[j * 64 + i] = RGB(v, v, v);
+            v = 210 + ((i / 16) % 2) * 20 + ACASO / 14 - ((j + (i / 16) * 7) % 9 == 0) * 35;
+            if (i % 16 < 2 || j < 6 || j > 57) v = 140;                   /* tabuas e aros */
+            if (v > 255) v = 255;
+            tex_madeira[j * 64 + i] = RGB(v, v, v);
+        }
+    }
+    for (i = 0; i < 64; i++) tex_lisa[i] = RGB(255, 255, 255);
     sceKernelDcacheWritebackAll();
 }
 
 static void chao(void)
 {
     int i, j, k;
-    sceGuEnable(GU_TEXTURE_2D);
-    sceGuTexMode(GU_PSM_8888, 0, 0, 0);
-    sceGuTexImage(0, 64, 64, 64, areia);
-    sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGB);
-    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
-    sceGuTexWrap(GU_REPEAT, GU_REPEAT);
-    sceGuTexScale(1.0f, 1.0f);
-    sceGuTexOffset(0.0f, 0.0f);
     static const int dx[6] = {0,1,1, 0,1,0}, dz[6] = {0,0,1, 0,1,1};
+    usar_textura(areia);
     for (i = -18; i < 18; i++) {
         for (j = -18; j < 18; j++) {
             VerticeTex *v;
@@ -191,7 +279,6 @@ static void chao(void)
                 GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 6, 0, v);
         }
     }
-    sceGuDisable(GU_TEXTURE_2D);
 }
 
 static void rodar_para(float a)
@@ -231,77 +318,60 @@ static void arena(void)
     sceGumLoadIdentity();
 }
 
-/* ===== MODELOS NATURAIS: malhas triangulares, sem copas em forma de caixas ===== */
-static void triangulo(float x1,float y1,float z1,float x2,float y2,float z2,
-                      float x3,float y3,float z3,unsigned int cor)
-{
-    Vertice *v = (Vertice *)sceGuGetMemory(3 * sizeof(Vertice));
-    v[0].cor=cor; v[0].x=x1; v[0].y=y1; v[0].z=z1;
-    v[1].cor=cor; v[1].x=x2; v[1].y=y2; v[1].z=z2;
-    v[2].cor=cor; v[2].x=x3; v[2].y=y3; v[2].z=z3;
-    sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 3, 0, v);
-}
-
-static void cilindro_y(float x,float y,float z,float rb,float rt,float h,
-                       int lados,unsigned int cor)
-{
-    int i;
-    for(i=0;i<lados;i++) {
-        float a=i*2.0f*GU_PI/lados, b=(i+1)*2.0f*GU_PI/lados;
-        float x1=x+cosf(a)*rb, z1=z+sinf(a)*rb;
-        float x2=x+cosf(b)*rb, z2=z+sinf(b)*rb;
-        float x3=x+cosf(a)*rt, z3=z+sinf(a)*rt;
-        float x4=x+cosf(b)*rt, z4=z+sinf(b)*rt;
-        unsigned int lateral=sombra(cor,(i&1)?0.82f:1.0f);
-        triangulo(x1,y,z1,x2,y,z2,x4,y+h,z4,lateral);
-        triangulo(x1,y,z1,x4,y+h,z4,x3,y+h,z3,lateral);
-    }
-}
-
-/* Folha comprida e arqueada: cada fronde e uma malha fina de triangulos. */
-static void folha_palmeira(float x,float y,float z,float ang,float comprimento)
-{
-    int i;
-    float sx=-sinf(ang), sz=cosf(ang);
-    for(i=0;i<6;i++) {
-        float t0=i/6.0f, t1=(i+1)/6.0f;
-        float r0=comprimento*t0, r1=comprimento*t1;
-        float y0=y+0.55f*sinf(t0*GU_PI)-1.25f*t0;
-        float y1=y+0.55f*sinf(t1*GU_PI)-1.25f*t1;
-        float w0=0.24f*(1.0f-t0)+0.025f, w1=0.24f*(1.0f-t1)+0.012f;
-        float ax=x+cosf(ang)*r0, az=z+sinf(ang)*r0;
-        float bx=x+cosf(ang)*r1, bz=z+sinf(ang)*r1;
-        unsigned int folha=sombra(RGB(45,125,48),0.88f+0.12f*(i&1));
-        triangulo(ax-sx*w0,y0,az-sz*w0,ax+sx*w0,y0,az+sz*w0,
-                  bx+sx*w1,y1,bz+sz*w1,folha);
-        triangulo(ax-sx*w0,y0,az-sz*w0,bx+sx*w1,y1,bz+sz*w1,
-                  bx-sx*w1,y1,bz-sz*w1,folha);
-    }
-}
-
-static void telhado_duas_aguas(float x,float z,float hw,float hd,float y,
-                               float altura,unsigned int cor)
-{
-    float lx=x-hw, rx=x+hw, fz=z-hd, bz=z+hd, p=y+altura;
-    unsigned int c1=sombra(cor,1.0f), c2=sombra(cor,0.78f);
-    /* duas aguas inclinadas, com beiral e cumeeira */
-    triangulo(lx,y,fz,x,p,fz, x,p,bz,c1);
-    triangulo(lx,y,fz,x,p,bz,lx,y,bz,c1);
-    triangulo(x,p,fz,rx,y,fz,rx,y,bz,c2);
-    triangulo(x,p,fz,rx,y,bz,x,p,bz,c2);
-    /* testeiras triangulares nas duas extremidades */
-    triangulo(lx,y,fz,rx,y,fz,x,p,fz,sombra(cor,0.9f));
-    triangulo(lx,y,bz,x,p,bz,rx,y,bz,sombra(cor,0.9f));
-}
-
 static void arvore(float x, float z)
 {
+    sombra_chao(x, 0, z, 1.9f);
+    cilindro(x, 0, z, 0.38f, 0.25f, 2.8f, RGB(110,80,50));
+    bola(x, 3.3f, z, 1.6f, 1.1f, RGB(50,120,45));
+    bola(x + 0.8f, 3.9f, z + 0.3f, 1.0f, 0.8f, RGB(70,140,50));
+    bola(x - 0.7f, 4.1f, z - 0.4f, 0.9f, 0.7f, RGB(80,155,60));
+}
+
+static void palmeira(float x, float z)
+{
+    int i, n = 0;
+    VerticeTex *v;
+    float cx = x + 0.6f, cy = 5.4f;
+    sombra_chao(x, 0, z, 1.3f);
+    for (i = 0; i < 6; i++)                     /* tronco curvo em aneis */
+        cilindro(x + i * i * 0.017f, i * 0.9f, z, 0.30f - i * 0.02f, 0.22f - i * 0.015f,
+                 0.95f, RGB(140,110,70));
+    v = (VerticeTex *)sceGuGetMemory(7 * 6 * sizeof(VerticeTex));
+    for (i = 0; i < 7; i++) {                   /* folhas */
+        float a = i * GU_PI * 2 / 7, dx = sinf(a), dz = cosf(a);
+        unsigned int c = RGB(45, 125 + (i & 1) * 30, 45);
+        float mx = cx + dx * 1.3f, mz = z + dz * 1.3f;
+        float px = cx + dx * 2.6f, pz = z + dz * 2.6f;
+        vert(&v[n++], 0, 0, c, cx, cy, z);
+        vert(&v[n++], 0, 0, c, mx - dz * 0.5f, cy + 0.4f, mz + dx * 0.5f);
+        vert(&v[n++], 0, 0, c, px, cy - 0.9f, pz);
+        vert(&v[n++], 0, 0, c, cx, cy, z);
+        vert(&v[n++], 0, 0, sombra(c, 0.7f), px, cy - 0.9f, pz);
+        vert(&v[n++], 0, 0, sombra(c, 0.7f), mx + dz * 0.5f, cy + 0.4f, mz - dx * 0.5f);
+    }
+    sceGumDrawArray(GU_TRIANGLES, FORMATO, n, 0, v);
+}
+
+static void barril(float x, float z)
+{
+    sombra_chao(x, 0, z, 0.75f);
+    usar_textura(tex_madeira);
+    cilindro(x, 0.0f, z, 0.40f, 0.50f, 0.5f, RGB(160,110,60));
+    cilindro(x, 0.5f, z, 0.50f, 0.40f, 0.5f, RGB(160,110,60));
+    usar_textura(tex_lisa);
+    cilindro(x, 0.18f, z, 0.47f, 0.49f, 0.08f, RGB(70,70,75));
+    cilindro(x, 0.74f, z, 0.49f, 0.47f, 0.08f, RGB(70,70,75));
+}
+
+static void montanhas(void)
+{
     int i;
-    /* tronco ligeiramente afunilado e copa de palmeira */
-    cilindro_y(x,0,z,0.34f,0.19f,4.0f,9,RGB(112,76,43));
-    cilindro_y(x,0.1f,z,0.30f,0.25f,0.65f,9,RGB(130,91,52));
-    for(i=0;i<9;i++)
-        folha_palmeira(x,3.75f,z,i*(2.0f*GU_PI/9.0f),3.2f+(i%3)*0.25f);
+    for (i = 0; i < 14; i++) {
+        float a = i * GU_PI / 7 + 0.2f, h = 14.0f + (i * 5 % 7) * 2.0f;
+        float x = sinf(a) * 60, z = cosf(a) * 60;
+        cilindro(x, 0, z, 16, 9, h * 0.5f, RGB(70,115,90));
+        cilindro(x, h * 0.5f, z, 9, 0.5f, h * 0.5f, RGB(95,130,120));
+    }
 }
 
 static int na_casa(int i, float x, float z)
@@ -313,17 +383,22 @@ static void cenario(float px, float py, float pz)
 {
     int i, s;
     chao();
+    usar_textura(tex_lisa);
+    montanhas();
+    usar_textura(tex_pedra);
     arena();
     for (i = 0; i < n_blocos; i++) {
         const Bloco *b = &blocos[i];
-        /* O tronco e desenhado pela malha natural da arvore(), nao como um bloco. */
-        if (b->lx == 0.35f && b->lz == 0.35f && b->topo == 2.6f) continue;
+        if (!b->cor) continue;            /* barris e troncos: desenhados a parte */
+        usar_textura(b->lx == 3.0f || b->lz == 3.0f ? tex_lisa :
+                     (b->cor == RGB(150,105,55) ? tex_madeira : tex_pedra));
         peca(b->x, b->base, b->z, b->lx, b->topo - b->base, b->lz, b->cor);
         if (b->topo - b->base < 1.5f && b->lx == 0.8f)      /* tampa da caixa */
             caixa(b->x, b->topo, b->z, 0.85f, 0.08f, 0.85f, RGB(105,70,35));
         if (b->lx == 3.0f || b->lz == 3.0f)                 /* aro do contentor */
             peca(b->x, b->topo, b->z, b->lx, 0.12f, b->lz, RGB(60,60,65));
     }
+    usar_textura(tex_lisa);
     for (i = 0; i < 4; i++) {
         float x = casas[i][0], z = casas[i][1], d = casas[i][2];
         for (s = -1; s <= 1; s += 2) {                      /* janelas */
@@ -333,7 +408,11 @@ static void cenario(float px, float py, float pz)
         caixa(x + d * 4.05f, 0, z - 1.2f, 0.06f, 2.4f, 0.1f, RGB(90,55,30));
         caixa(x + d * 4.05f, 0, z + 1.2f, 0.06f, 2.4f, 0.1f, RGB(90,55,30));
         if (!na_casa(i, px, pz)) {       /* o telhado desaparece quando se entra */
-            telhado_duas_aguas(x, z, 4.5f, 4.0f, 3.0f, 1.65f, RGB(150,60,42));
+            usar_textura(tex_pedra);
+            peca(x, 3.0f, z, 4.4f, 0.4f, 3.9f, RGB(150,60,45));
+            peca(x, 3.4f, z, 3.2f, 0.5f, 2.6f, RGB(165,70,50));
+            peca(x, 3.9f, z, 1.8f, 0.5f, 1.3f, RGB(180,80,55));
+            usar_textura(tex_lisa);
         }
     }
     if (!(py > 1.5f && fabsf(px) < 4.5f && fabsf(pz) < 4.5f)) {
@@ -341,22 +420,49 @@ static void cenario(float px, float py, float pz)
         caixa(0, 5.4f, 0, 0.1f, 2.0f, 0.1f, RGB(60,60,60));
         caixa(0.8f, 6.6f, 0, 0.7f, 0.8f, 0.04f, RGB(185,30,30));
     }
+    usar_textura(tex_lisa);
     for (i = 0; i < 6; i++) arvore(arvores[i][0], arvores[i][1]);
+    for (i = 0; i < 8; i++) palmeira(palmeiras[i][0], palmeiras[i][1]);
+    for (i = 0; i < 8; i++) barril(barris[i][0], barris[i][1]);
 }
 
-static void boneco(float x, float y, float z, float ang, unsigned int roupa)
+/* perna (ou braco) que roda a partir da anca (ou ombro) */
+static void membro(float x, float y, float balanco, float r1, float r2, float comp,
+                   unsigned int cima, unsigned int ponta)
+{
+    ScePspFVector3 p = { x, y, 0 };
+    sceGumPushMatrix();
+    sceGumTranslate(&p);
+    sceGumRotateX(balanco);
+    cilindro(0, -comp * 0.55f, 0, r2 * 1.1f, r1, comp * 0.55f, cima);
+    cilindro(0, -comp, 0, r2 * 0.8f, r2, comp * 0.45f, cima);
+    bola(0, -comp, 0.03f, r2 * 1.1f, r2, ponta);      /* mao ou bota */
+    sceGumPopMatrix();
+}
+
+static void boneco(float x, float y, float z, float ang, float passo, unsigned int roupa)
 {
     ScePspFVector3 pos = { x, y, z };
+    const unsigned int pele = RGB(175,120,85), calca = RGB(55,55,50), bota = RGB(35,28,22);
+    float b = sinf(passo) * 0.6f;
+    usar_textura(tex_lisa);
+    sombra_chao(x, y, z, 0.6f);
+    usar_textura(tex_lisa);
     sceGumPushMatrix();
     sceGumTranslate(&pos);
     sceGumRotateY(ang);
-    caixa(-0.18f, 0.0f, 0, 0.13f, 0.75f, 0.15f, RGB(45,45,40));    /* pernas */
-    caixa( 0.18f, 0.0f, 0, 0.13f, 0.75f, 0.15f, RGB(45,45,40));
-    caixa( 0.0f, 0.75f, 0, 0.34f, 0.70f, 0.20f, roupa);            /* tronco */
-    caixa(-0.45f, 0.80f, 0, 0.10f, 0.62f, 0.12f, roupa);           /* bracos */
-    caixa( 0.45f, 0.80f, 0, 0.10f, 0.62f, 0.12f, roupa);
-    caixa( 0.0f, 1.48f, 0, 0.22f, 0.40f, 0.20f, RGB(150,105,75));  /* cabeca */
-    caixa( 0.3f, 1.05f, 0.45f, 0.07f, 0.12f, 0.45f, RGB(30,30,30));/* arma */
+    membro(-0.16f, 0.90f,  b, 0.15f, 0.10f, 0.82f, calca, bota);
+    membro( 0.16f, 0.90f, -b, 0.15f, 0.10f, 0.82f, calca, bota);
+    cilindro(0, 0.85f, 0, 0.24f, 0.23f, 0.17f, RGB(60,42,25));      /* cinto */
+    cilindro(0, 1.00f, 0, 0.23f, 0.34f, 0.45f, roupa);              /* tronco */
+    cilindro(0, 1.45f, 0, 0.34f, 0.12f, 0.13f, roupa);              /* ombros */
+    cilindro(0, 1.55f, 0, 0.09f, 0.09f, 0.10f, pele);               /* pescoco */
+    bola(0, 1.80f, 0, 0.18f, 0.21f, pele);                          /* cabeca */
+    bola(0, 1.90f, -0.04f, 0.20f, 0.15f, RGB(40,28,20));            /* cabelo */
+    membro(-0.40f, 1.45f, -b * 0.7f, 0.11f, 0.08f, 0.68f, roupa, pele);
+    membro( 0.40f, 1.45f, -0.9f,     0.11f, 0.08f, 0.68f, roupa, pele);  /* braco armado */
+    caixa(0.40f, 0.98f, 0.66f, 0.06f, 0.14f, 0.36f, RGB(35,35,38));      /* arma */
+    caixa(0.40f, 1.03f, 1.10f, 0.03f, 0.05f, 0.12f, RGB(20,20,22));
     sceGumPopMatrix();
 }
 
@@ -426,6 +532,14 @@ static void iniciar_graficos(void)
     sceGuEnable(GU_DEPTH_TEST);
     sceGuEnable(GU_CLIP_PLANES);
     sceGuShadeModel(GU_SMOOTH);
+    sceGuEnable(GU_TEXTURE_2D);
+    sceGuTexMode(GU_PSM_8888, 0, 0, 0);
+    sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+    sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+    sceGuTexWrap(GU_REPEAT, GU_REPEAT);
+    sceGuTexScale(1.0f, 1.0f);
+    sceGuTexOffset(0.0f, 0.0f);
+    sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
     sceGuEnable(GU_FOG);
     sceGuFog(35.0f, 110.0f, RGB(150,195,230));  /* nevoeiro da profundidade */
     sceGuFinish();
@@ -436,7 +550,7 @@ static void iniciar_graficos(void)
 
 int main(void)
 {
-    float x = 0, y = 0, z = 24, vy = 0, ang = GU_PI, cam = GU_PI;
+    float passo = 0, x = 0, y = 0, z = 24, vy = 0, ang = GU_PI, cam = GU_PI;
     const float ox = 0, oz = -24;  /* adversario (parado nesta versao) */
     SceCtrlData pad;
     int th = sceKernelCreateThread("callbacks", thread_callbacks, 0x11, 0x1000, 0, 0);
@@ -464,7 +578,8 @@ int main(void)
         lado = ax;
         nx = (sinf(cam) * frente - cosf(cam) * lado) * 0.14f;
         nz = (cosf(cam) * frente + sinf(cam) * lado) * 0.14f;
-        if (nx != 0 || nz != 0) ang = atan2f(nx, nz);
+        if (nx != 0 || nz != 0) { ang = atan2f(nx, nz); passo += 0.22f; }
+        else passo = 0;
         if (!bloqueado(x + nx, y, z, ox, oz)) x += nx;  /* eixos separados: */
         if (!bloqueado(x, y, z + nz, ox, oz)) z += nz;  /* desliza na parede */
         {
@@ -507,8 +622,8 @@ int main(void)
         sceGumLoadIdentity();
 
         cenario(x, y, z);
-        boneco(x, y, z, ang, RGB(70,95,60));
-        boneco(ox, 0, oz, 0, RGB(140,50,40));
+        boneco(x, y, z, ang, passo, RGB(70,95,60));
+        boneco(ox, 0, oz, 0, 0, RGB(140,50,40));
 
         sceGuFinish();
         sceGuSync(0, 0);
