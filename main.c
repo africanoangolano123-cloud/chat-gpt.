@@ -127,7 +127,7 @@ static void elipse(float x, float y, float z, float rx, float ry, float rz, unsi
 /* bola achatada ou alongada */
 static void bola(float x, float y, float z, float r, float ry, unsigned int cor)
 {
-    elipse(x, y, z, r, ry, r);
+    elipse(x, y, z, r, ry, r, cor);
 }
 
 /* mancha escura no chao */
