@@ -231,11 +231,77 @@ static void arena(void)
     sceGumLoadIdentity();
 }
 
-static void arvore(float x, float z)  /* o tronco vem de criar_mapa */
+/* ===== MODELOS NATURAIS: malhas triangulares, sem copas em forma de caixas ===== */
+static void triangulo(float x1,float y1,float z1,float x2,float y2,float z2,
+                      float x3,float y3,float z3,unsigned int cor)
 {
-    caixa(x, 2.4f, z, 1.6f, 0.9f, 1.6f, RGB(45,110,45));
-    caixa(x, 3.3f, z, 1.1f, 0.8f, 1.1f, RGB(60,130,50));
-    caixa(x, 4.1f, z, 0.6f, 0.6f, 0.6f, RGB(75,150,60));
+    Vertice *v = (Vertice *)sceGuGetMemory(3 * sizeof(Vertice));
+    v[0].cor=cor; v[0].x=x1; v[0].y=y1; v[0].z=z1;
+    v[1].cor=cor; v[1].x=x2; v[1].y=y2; v[1].z=z2;
+    v[2].cor=cor; v[2].x=x3; v[2].y=y3; v[2].z=z3;
+    sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 3, 0, v);
+}
+
+static void cilindro_y(float x,float y,float z,float rb,float rt,float h,
+                       int lados,unsigned int cor)
+{
+    int i;
+    for(i=0;i<lados;i++) {
+        float a=i*2.0f*GU_PI/lados, b=(i+1)*2.0f*GU_PI/lados;
+        float x1=x+cosf(a)*rb, z1=z+sinf(a)*rb;
+        float x2=x+cosf(b)*rb, z2=z+sinf(b)*rb;
+        float x3=x+cosf(a)*rt, z3=z+sinf(a)*rt;
+        float x4=x+cosf(b)*rt, z4=z+sinf(b)*rt;
+        unsigned int lateral=sombra(cor,(i&1)?0.82f:1.0f);
+        triangulo(x1,y,z1,x2,y,z2,x4,y+h,z4,lateral);
+        triangulo(x1,y,z1,x4,y+h,z4,x3,y+h,z3,lateral);
+    }
+}
+
+/* Folha comprida e arqueada: cada fronde e uma malha fina de triangulos. */
+static void folha_palmeira(float x,float y,float z,float ang,float comprimento)
+{
+    int i;
+    float sx=-sinf(ang), sz=cosf(ang);
+    for(i=0;i<6;i++) {
+        float t0=i/6.0f, t1=(i+1)/6.0f;
+        float r0=comprimento*t0, r1=comprimento*t1;
+        float y0=y+0.55f*sinf(t0*GU_PI)-1.25f*t0;
+        float y1=y+0.55f*sinf(t1*GU_PI)-1.25f*t1;
+        float w0=0.24f*(1.0f-t0)+0.025f, w1=0.24f*(1.0f-t1)+0.012f;
+        float ax=x+cosf(ang)*r0, az=z+sinf(ang)*r0;
+        float bx=x+cosf(ang)*r1, bz=z+sinf(ang)*r1;
+        unsigned int folha=sombra(RGB(45,125,48),0.88f+0.12f*(i&1));
+        triangulo(ax-sx*w0,y0,az-sz*w0,ax+sx*w0,y0,az+sz*w0,
+                  bx+sx*w1,y1,bz+sz*w1,folha);
+        triangulo(ax-sx*w0,y0,az-sz*w0,bx+sx*w1,y1,bz+sz*w1,
+                  bx-sx*w1,y1,bz-sz*w1,folha);
+    }
+}
+
+static void telhado_duas_aguas(float x,float z,float hw,float hd,float y,
+                               float altura,unsigned int cor)
+{
+    float lx=x-hw, rx=x+hw, fz=z-hd, bz=z+hd, p=y+altura;
+    unsigned int c1=sombra(cor,1.0f), c2=sombra(cor,0.78f);
+    /* duas aguas inclinadas, com beiral e cumeeira */
+    triangulo(lx,y,fz,x,p,fz, x,p,bz,c1);
+    triangulo(lx,y,fz,x,p,bz,lx,y,bz,c1);
+    triangulo(x,p,fz,rx,y,fz,rx,y,bz,c2);
+    triangulo(x,p,fz,rx,y,bz,x,p,bz,c2);
+    /* testeiras triangulares nas duas extremidades */
+    triangulo(lx,y,fz,rx,y,fz,x,p,fz,sombra(cor,0.9f));
+    triangulo(lx,y,bz,x,p,bz,rx,y,bz,sombra(cor,0.9f));
+}
+
+static void arvore(float x, float z)
+{
+    int i;
+    /* tronco ligeiramente afunilado e copa de palmeira */
+    cilindro_y(x,0,z,0.34f,0.19f,4.0f,9,RGB(112,76,43));
+    cilindro_y(x,0.1f,z,0.30f,0.25f,0.65f,9,RGB(130,91,52));
+    for(i=0;i<9;i++)
+        folha_palmeira(x,3.75f,z,i*(2.0f*GU_PI/9.0f),3.2f+(i%3)*0.25f);
 }
 
 static int na_casa(int i, float x, float z)
@@ -250,6 +316,8 @@ static void cenario(float px, float py, float pz)
     arena();
     for (i = 0; i < n_blocos; i++) {
         const Bloco *b = &blocos[i];
+        /* O tronco e desenhado pela malha natural da arvore(), nao como um bloco. */
+        if (b->lx == 0.35f && b->lz == 0.35f && b->topo == 2.6f) continue;
         peca(b->x, b->base, b->z, b->lx, b->topo - b->base, b->lz, b->cor);
         if (b->topo - b->base < 1.5f && b->lx == 0.8f)      /* tampa da caixa */
             caixa(b->x, b->topo, b->z, 0.85f, 0.08f, 0.85f, RGB(105,70,35));
@@ -265,9 +333,7 @@ static void cenario(float px, float py, float pz)
         caixa(x + d * 4.05f, 0, z - 1.2f, 0.06f, 2.4f, 0.1f, RGB(90,55,30));
         caixa(x + d * 4.05f, 0, z + 1.2f, 0.06f, 2.4f, 0.1f, RGB(90,55,30));
         if (!na_casa(i, px, pz)) {       /* o telhado desaparece quando se entra */
-            peca(x, 3.0f, z, 4.4f, 0.4f, 3.9f, RGB(150,60,45));
-            peca(x, 3.4f, z, 3.2f, 0.5f, 2.6f, RGB(165,70,50));
-            peca(x, 3.9f, z, 1.8f, 0.5f, 1.3f, RGB(180,80,55));
+            telhado_duas_aguas(x, z, 4.5f, 4.0f, 3.0f, 1.65f, RGB(150,60,42));
         }
     }
     if (!(py > 1.5f && fabsf(px) < 4.5f && fabsf(pz) < 4.5f)) {
