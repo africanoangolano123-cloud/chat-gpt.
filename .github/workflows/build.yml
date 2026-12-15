@@ -15,10 +15,9 @@ jobs:
       - name: Build with PSP SDK
         run: |
           docker run --rm \
-            -v "${{ github.workspace }}:/src" \
-            -w /src \
+            -v "${{ github.workspace }}:/source" \
             pspdev/pspdev:latest \
-            sh -lc 'make clean && make'
+            sh -c 'export PSPDEV=/usr/local/pspdev; export PATH="$PATH:$PSPDEV/bin"; cd /source; psp-config --pspsdk-path; make clean; make'
 
       - name: Upload PSP files
         uses: actions/upload-artifact@v4
