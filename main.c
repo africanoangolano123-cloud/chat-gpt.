@@ -1,4 +1,4 @@
-/* Arena Gladiador - versao 4: texturas, formas redondas, arena redonda, casas, torre, movimento, camara e colisoes */
+/* Arena Gladiador - versao 7: armazem (START troca de mapa), tetos fixos, texturas, formas redondas, arena redonda, casas, torre, movimento, camara e colisoes */
 #include <pspkernel.h>
 #include <pspdisplay.h>
 #include <pspctrl.h>
@@ -19,10 +19,14 @@ static volatile int sair = 0;
 
 typedef struct { unsigned int cor; float x, y, z; } Vertice;
 /* bloco solido: centro (x,z), meias larguras, altura da base e do topo */
-typedef struct { float x, z, lx, lz, base, topo; unsigned int cor; } Bloco;
+typedef struct { float x, z, lx, lz, base, topo; unsigned int cor; int tipo; } Bloco;
+static int mapa = 1, tipo_atual = 0, uv_face = 0;   /* mapa 0 = arena, 1 = armazem */
+enum { T_NADA, T_CAIXA, T_CONTENTOR };
 static unsigned int __attribute__((aligned(16))) tex_pedra[64 * 64];
 static unsigned int __attribute__((aligned(16))) tex_madeira[64 * 64];
 static unsigned int __attribute__((aligned(16))) tex_lisa[8 * 8];
+static unsigned int __attribute__((aligned(16))) tex_chapa[64 * 64];
+static unsigned int __attribute__((aligned(16))) tex_caixa[64 * 64];
 #define FORMATO (GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D)
 
 typedef struct { float u, v; unsigned int cor; float x, y, z; } VerticeTex;
@@ -61,7 +65,7 @@ static void caixa(float x, float y, float z, float lx, float h, float lz, unsign
         float alto  = (f < 2) ? 2 * lz : h;
         for (i = 0; i < 6; i++) {
             int q = ordem[i], k = faces[f][q];
-            vert(&v[n++], cu[q] * largo * 0.5f, cv[q] * alto * 0.5f, sombra(cor, luz[f]),
+            vert(&v[n++], uv_face ? cu[q] : cu[q] * largo * 0.5f, uv_face ? cv[q] : cv[q] * alto * 0.5f, sombra(cor, luz[f]),
                  x + ((k & 1) ? lx : -lx), y + ((k & 4) ? h : 0), z + ((k & 2) ? lz : -lz));
         }
     }
@@ -155,7 +159,7 @@ static const float palmeiras[8][2] = {
 
 static void solido(float x, float z, float lx, float lz, float base, float topo, unsigned int cor)
 {
-    Bloco b = { x, z, lx, lz, base, topo, cor };
+    Bloco b = { x, z, lx, lz, base, topo, cor, tipo_atual };
     if (n_blocos < MAX_BLOCOS) blocos[n_blocos++] = b;
 }
 
@@ -246,6 +250,21 @@ static void criar_textura(void)
             if (i % 16 < 2 || j < 6 || j > 57) v = 140;                   /* tabuas e aros */
             if (v > 255) v = 255;
             tex_madeira[j * 64 + i] = RGB(v, v, v);
+        }
+    }
+    for (j = 0; j < 64; j++) {
+        for (i = 0; i < 64; i++) {
+            static const int onda[8] = { 250, 255, 235, 205, 170, 160, 185, 225 };
+            int v = onda[i % 8] - ACASO / 16;                /* chapa ondulada */
+            int d = i - j, borda = i < 6 || i > 57 || j < 6 || j > 57;
+            if (v > 255) v = 255;
+            tex_chapa[j * 64 + i] = RGB(v, v, v);
+            v = 195 + ACASO / 8 - ((i / 11) % 2) * 18 - (i % 11 == 0) * 60;  /* tabuas */
+            if (borda || (d > -5 && d < 5)) v = 225 + ACASO / 12;             /* moldura */
+            if (i == 6 || i == 57 || j == 6 || j == 57) v = 100;
+            if (i < 2 || i > 61 || j < 2 || j > 61) v = 90;
+            if (v > 255) v = 255;
+            tex_caixa[j * 64 + i] = RGB(v, v, v);
         }
     }
     for (i = 0; i < 64; i++) tex_lisa[i] = RGB(255, 255, 255);
@@ -374,11 +393,6 @@ static void montanhas(void)
     }
 }
 
-static int na_casa(int i, float x, float z)
-{
-    return fabsf(x - casas[i][0]) < 4.2f && fabsf(z - casas[i][1]) < 3.6f;
-}
-
 static void cenario(float px, float py, float pz)
 {
     int i, s;
@@ -407,7 +421,7 @@ static void cenario(float px, float py, float pz)
         }
         caixa(x + d * 4.05f, 0, z - 1.2f, 0.06f, 2.4f, 0.1f, RGB(90,55,30));
         caixa(x + d * 4.05f, 0, z + 1.2f, 0.06f, 2.4f, 0.1f, RGB(90,55,30));
-        if (!na_casa(i, px, pz)) {       /* o telhado desaparece quando se entra */
+        {
             usar_textura(tex_pedra);
             peca(x, 3.0f, z, 4.4f, 0.4f, 3.9f, RGB(150,60,45));
             peca(x, 3.4f, z, 3.2f, 0.5f, 2.6f, RGB(165,70,50));
@@ -415,7 +429,7 @@ static void cenario(float px, float py, float pz)
             usar_textura(tex_lisa);
         }
     }
-    if (!(py > 1.5f && fabsf(px) < 4.5f && fabsf(pz) < 4.5f)) {
+    {
         peca(0, 5.0f, 0, 4.4f, 0.4f, 4.4f, RGB(120,45,35));  /* telhado da torre */
         caixa(0, 5.4f, 0, 0.1f, 2.0f, 0.1f, RGB(60,60,60));
         caixa(0.8f, 6.6f, 0, 0.7f, 0.8f, 0.04f, RGB(185,30,30));
@@ -426,13 +440,197 @@ static void cenario(float px, float py, float pz)
     for (i = 0; i < 8; i++) barril(barris[i][0], barris[i][1]);
 }
 
+/* ================= MAPA 2: ARMAZEM ================= */
+#define LARG 18.0f   /* metade da largura */
+#define COMP 26.0f   /* metade do comprimento */
+
+static void monte(float x, float z, int altura)   /* pilha de caixas */
+{
+    int i;
+    tipo_atual = T_CAIXA;
+    for (i = 0; i < altura; i++)
+        solido(x, z, 0.6f, 0.6f, i * 1.1f, (i + 1) * 1.1f, RGB(160,122,85));
+}
+
+static void contentor(float x, float z, float lx, float lz, unsigned int cor)
+{
+    tipo_atual = T_CONTENTOR;
+    solido(x, z, lx, lz, 0, 2.0f, cor);
+}
+
+/* mude aqui o mapa: cada linha do lado de ca tem um espelho do lado de la */
+static void criar_armazem(void)
+{
+    int s;
+    const unsigned int azul = RGB(75,135,165), laranja = RGB(185,85,50);
+    for (s = -1; s <= 1; s += 2) {
+        contentor(-s * 12.0f, s * 15.0f, 6.0f, 1.3f, azul);    /* fila junto a parede */
+        contentor(-s *  2.0f, s * 15.0f, 4.0f, 1.3f, azul);
+        contentor(-s *  2.0f, s * 11.2f, 1.3f, 2.5f, azul);    /* braco para o centro */
+        monte(-s * 7.0f, s * 13.0f, 1);                        /* degraus para subir */
+        monte( s * 2.6f, s * 16.9f, 1);
+        monte(-s * 14.0f, s * 15.0f, 3);
+        monte(-s * 2.0f, s * 10.0f, 3);
+        monte(-s * 9.0f, s * 6.0f, 2);
+        monte(-s * 7.8f, s * 6.0f, 1);
+        monte( s * 8.0f, s * 9.0f, 1);
+        monte( s * 9.2f, s * 9.0f, 2);
+        monte( s * 13.0f, s * 3.0f, 2);
+        monte( s * 5.0f, s * 4.5f, 2);
+        monte( s * 6.2f, s * 4.5f, 2);
+        monte( s * 12.0f, s * 19.0f, 1);
+    }
+    tipo_atual = T_CONTENTOR;   /* contentor laranja aberto: da para atravessar */
+    solido(0, -1.3f, 3.2f, 0.1f, 0, 2.4f, laranja);
+    solido(0,  1.3f, 3.2f, 0.1f, 0, 2.4f, laranja);
+    solido(0, 0, 3.2f, 1.4f, 2.25f, 2.45f, laranja);
+    tipo_atual = T_NADA;
+}
+
+/* quadrilatero dividido em pedacos, com textura */
+static void painel(const float *a, const float *b, const float *c, const float *d,
+                   int nu, int nv, float ru, float rv, unsigned int cor)
+{
+    int i, j, k, n = 0;
+    static const int du[6] = {0,1,1, 0,1,0}, dv[6] = {0,0,1, 0,1,1};
+    VerticeTex *v = (VerticeTex *)sceGuGetMemory(nu * nv * 6 * sizeof(VerticeTex));
+    for (i = 0; i < nu; i++)
+        for (j = 0; j < nv; j++)
+            for (k = 0; k < 6; k++) {
+                float u = (float)(i + du[k]) / nu, w = (float)(j + dv[k]) / nv, p[3];
+                int e;
+                for (e = 0; e < 3; e++)
+                    p[e] = (a[e] * (1 - u) + b[e] * u) * (1 - w) + (d[e] * (1 - u) + c[e] * u) * w;
+                vert(&v[n++], u * ru, w * rv, cor, p[0], p[1], p[2]);
+            }
+    sceGumDrawArray(GU_TRIANGLES, FORMATO, n, 0, v);
+}
+
+static void parede(float x0, float z0, float x1, float z1, float y0, float y1, int n, unsigned int cor)
+{
+    float a[3] = { x0, y0, z0 }, b[3] = { x1, y0, z1 }, c[3] = { x1, y1, z1 }, d[3] = { x0, y1, z0 };
+    int nv = (int)((y1 - y0) / 2.0f) + 1;
+    float comprimento = fabsf(x1 - x0) + fabsf(z1 - z0);
+    painel(a, b, c, d, n, nv, comprimento * 0.5f, (y1 - y0) * 0.5f, cor);
+}
+
+static void desenhar_armazem(void)
+{
+    int i, j, s;
+    const unsigned int viga = RGB(95,62,45);
+    usar_textura(areia);                                   /* chao de cimento */
+    for (i = 0; i < 6; i++)
+        for (j = 0; j < 8; j++) {
+            float x = -LARG + i * 6, z = -COMP + j * 6.5f;
+            float a[3] = { x, 0, z }, b[3] = { x + 6, 0, z }, c[3] = { x + 6, 0, z + 6.5f }, d[3] = { x, 0, z + 6.5f };
+            painel(a, b, c, d, 3, 3, 2, 2, RGB(128,124,118));
+        }
+    usar_textura(tex_lisa);                                /* zonas amarelas */
+    for (s = -1; s <= 1; s += 2)
+        for (i = 0; i < 6; i++) {
+            float x = s * 11.0f, z = s * 4.0f + i * 0.8f - 2.0f;
+            float a[3] = { x - 2, 0.02f, z }, b[3] = { x + 2, 0.02f, z + 0.5f };
+            float c[3] = { x + 2, 0.02f, z + 0.9f }, d[3] = { x - 2, 0.02f, z + 0.4f };
+            painel(a, b, c, d, 2, 1, 1, 1, RGB(190,155,45));
+        }
+
+    usar_textura(tex_chapa);
+    for (s = -1; s <= 1; s += 2) {
+        parede(s * LARG, -COMP, s * LARG, COMP, 0, 1.8f, 24, RGB(135,88,52));
+        parede(s * LARG, -COMP, s * LARG, COMP, 1.8f, 8, 24, s < 0 ? RGB(160,162,155) : RGB(140,142,136));
+        parede(-LARG, s * COMP, LARG, s * COMP, 0, 1.8f, 16, RGB(125,82,48));
+        parede(-LARG, s * COMP, LARG, s * COMP, 1.8f, 8, 16, RGB(150,152,146));
+        {   /* triangulo de cima e telhado */
+            float a[3] = { -LARG, 8, s * COMP }, b[3] = { LARG, 8, s * COMP }, c[3] = { 0, 11, s * COMP };
+            float e[3] = { s * LARG, 8, -COMP }, f[3] = { s * LARG, 8, COMP };
+            float g[3] = { 0, 11, COMP }, h[3] = { 0, 11, -COMP };
+            painel(a, b, c, c, 12, 2, 18, 1.5f, RGB(140,142,136));
+            painel(e, f, g, h, 20, 6, 26, 9, RGB(118,110,94));
+        }
+        /* portao de enrolar em cada topo */
+        parede(-4, s * (COMP - 0.06f), 4, s * (COMP - 0.06f), 0, 4.2f, 4, RGB(75,75,72));
+        parede(-3.4f, s * (COMP - 0.12f), 3.4f, s * (COMP - 0.12f), 0, 3.6f, 1, RGB(195,195,190));
+    }
+
+    usar_textura(tex_lisa);
+    for (s = -1; s <= 1; s += 2) {
+        for (i = -3; i <= 3; i++)                              /* pilares */
+            caixa(s * (LARG - 0.2f), 0, i * 8.0f, 0.2f, 8, 0.25f, viga);
+        for (i = -3; i <= 2; i++) {                            /* janelas */
+            float z = i * 8.0f + 4.0f;
+            caixa(s * (LARG - 0.05f), 5.4f, z, 0.04f, 1.5f, 3.0f, RGB(225,232,235));
+            caixa(s * (LARG - 0.1f), 5.4f, z, 0.04f, 1.5f, 0.08f, viga);
+        }
+        for (i = -1; i <= 1; i += 2)
+            caixa(i * 9.0f, 5.4f, s * (COMP - 0.05f), 3.0f, 1.4f, 0.04f, RGB(225,232,235));
+        for (i = -2; i <= 2; i++)                              /* faixa amarela do portao */
+            caixa(i * 1.6f, 4.2f, s * (COMP - 0.1f), 0.4f, 0.25f, 0.06f, RGB(215,175,40));
+    }
+    for (i = -3; i <= 3; i++) {                                /* vigas do tecto */
+        float z = i * 8.0f, a[3], b[3], c[3], d[3];
+        peca(0, 7.85f, z, LARG, 0.25f, 0.12f, viga);
+        caixa(0, 8, z, 0.12f, 3.0f, 0.12f, viga);
+        for (s = -1; s <= 1; s += 2) {
+            a[0] = s * LARG; a[1] = 7.7f;  a[2] = z;  b[0] = 0; b[1] = 10.7f; b[2] = z;
+            c[0] = 0;        c[1] = 10.98f; c[2] = z; d[0] = s * LARG; d[1] = 7.98f; d[2] = z;
+            painel(a, b, c, d, 6, 1, 1, 1, viga);
+        }
+    }
+    for (i = -2; i <= 2; i++)                                  /* lampadas */
+        for (s = -1; s <= 1; s += 2)
+            caixa(s * 8.0f, 7.4f, i * 9.0f, 0.2f, 0.15f, 1.4f, RGB(255,255,235));
+    caixa(LARG - 0.3f, 1.0f, 12, 0.1f, 1.3f, 0.7f, RGB(185,40,35));     /* extintores */
+    caixa(-LARG + 0.3f, 0, -20, 0.1f, 2.3f, 0.7f, RGB(215,170,35));     /* porta amarela */
+
+    for (i = 0; i < n_blocos; i++) {                           /* caixas e contentores */
+        const Bloco *b = &blocos[i];
+        float h = b->topo - b->base;
+        if (b->tipo == T_CAIXA) {
+            usar_textura(tex_caixa);
+            sombra_chao(b->x, b->base, b->z, 1.0f);
+            usar_textura(tex_caixa);
+            uv_face = 1;
+            caixa(b->x, b->base, b->z, b->lx, h, b->lz, b->cor);
+            uv_face = 0;
+        } else {
+            usar_textura(tex_chapa);
+            peca(b->x, b->base, b->z, b->lx, h, b->lz, b->cor);
+            if (b->lz > 0.5f) {                                /* aro de cima */
+                usar_textura(tex_lisa);
+                for (s = -1; s <= 1; s += 2) {
+                    peca(b->x + s * (b->lx - 0.08f), b->topo, b->z, 0.08f, 0.04f, b->lz, sombra(b->cor, 0.55f));
+                    peca(b->x, b->topo, b->z + s * (b->lz - 0.08f), b->lx, 0.04f, 0.08f, sombra(b->cor, 0.55f));
+                }
+            }
+        }
+    }
+    usar_textura(tex_lisa);
+}
+
+static void mira(void)   /* cruz no centro do ecra */
+{
+    typedef struct { unsigned int cor; short x, y, z; } V2;
+    static const short p[8][2] = {
+        {230,136},{236,136}, {244,136},{250,136}, {240,126},{240,132}, {240,140},{240,146}
+    };
+    V2 *v = (V2 *)sceGuGetMemory(8 * sizeof(V2));
+    int i;
+    for (i = 0; i < 8; i++) { v[i].cor = 0xFFFFFFFFu; v[i].x = p[i][0]; v[i].y = p[i][1]; v[i].z = 0; }
+    sceGuDisable(GU_TEXTURE_2D);
+    sceGuDisable(GU_DEPTH_TEST);
+    sceGuDrawArray(GU_LINES, GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 8, 0, v);
+    sceGuEnable(GU_DEPTH_TEST);
+    sceGuEnable(GU_TEXTURE_2D);
+}
+
 /* perna (ou braco) que roda a partir da anca (ou ombro) */
-static void membro(float x, float y, float balanco, float r1, float r2, float comp,
+static void membro(float x, float y, float balanco, float dentro, float r1, float r2, float comp,
                    unsigned int cima, unsigned int ponta)
 {
     ScePspFVector3 p = { x, y, 0 };
     sceGumPushMatrix();
     sceGumTranslate(&p);
+    sceGumRotateY(dentro);
     sceGumRotateX(balanco);
     cilindro(0, -comp * 0.55f, 0, r2 * 1.1f, r1, comp * 0.55f, cima);
     cilindro(0, -comp, 0, r2 * 0.8f, r2, comp * 0.45f, cima);
@@ -443,7 +641,7 @@ static void membro(float x, float y, float balanco, float r1, float r2, float co
 static void boneco(float x, float y, float z, float ang, float passo, unsigned int roupa)
 {
     ScePspFVector3 pos = { x, y, z };
-    const unsigned int pele = RGB(175,120,85), calca = RGB(55,55,50), bota = RGB(35,28,22);
+    const unsigned int pele = RGB(175,120,85), calca = RGB(48,48,54), bota = RGB(215,215,208);
     float b = sinf(passo) * 0.6f;
     usar_textura(tex_lisa);
     sombra_chao(x, y, z, 0.6f);
@@ -451,18 +649,19 @@ static void boneco(float x, float y, float z, float ang, float passo, unsigned i
     sceGumPushMatrix();
     sceGumTranslate(&pos);
     sceGumRotateY(ang);
-    membro(-0.16f, 0.90f,  b, 0.15f, 0.10f, 0.82f, calca, bota);
-    membro( 0.16f, 0.90f, -b, 0.15f, 0.10f, 0.82f, calca, bota);
-    cilindro(0, 0.85f, 0, 0.24f, 0.23f, 0.17f, RGB(60,42,25));      /* cinto */
-    cilindro(0, 1.00f, 0, 0.23f, 0.34f, 0.45f, roupa);              /* tronco */
-    cilindro(0, 1.45f, 0, 0.34f, 0.12f, 0.13f, roupa);              /* ombros */
-    cilindro(0, 1.55f, 0, 0.09f, 0.09f, 0.10f, pele);               /* pescoco */
-    bola(0, 1.80f, 0, 0.18f, 0.21f, pele);                          /* cabeca */
-    bola(0, 1.90f, -0.04f, 0.20f, 0.15f, RGB(40,28,20));            /* cabelo */
-    membro(-0.40f, 1.45f, -b * 0.7f, 0.11f, 0.08f, 0.68f, roupa, pele);
-    membro( 0.40f, 1.45f, -0.9f,     0.11f, 0.08f, 0.68f, roupa, pele);  /* braco armado */
-    caixa(0.40f, 0.98f, 0.66f, 0.06f, 0.14f, 0.36f, RGB(35,35,38));      /* arma */
-    caixa(0.40f, 1.03f, 1.10f, 0.03f, 0.05f, 0.12f, RGB(20,20,22));
+    membro(-0.15f, 0.90f,  b, 0, 0.14f, 0.09f, 0.82f, calca, bota);
+    membro( 0.15f, 0.90f, -b, 0, 0.14f, 0.09f, 0.82f, calca, bota);
+    cilindro(0, 0.86f, 0, 0.22f, 0.22f, 0.14f, RGB(30,30,32));       /* cinto */
+    cilindro(0, 0.98f, 0, 0.22f, 0.31f, 0.48f, roupa);               /* casaco */
+    cilindro(0, 1.46f, 0, 0.31f, 0.12f, 0.12f, roupa);               /* ombros */
+    caixa(0, 1.28f, -0.255f, 0.15f, 0.07f, 0.02f, RGB(190,190,185));  /* faixa */
+    bola(0, 1.74f, 0.02f, 0.15f, 0.18f, pele);                       /* cara */
+    bola(0, 1.79f, -0.05f, 0.20f, 0.21f, sombra(roupa, 0.75f));      /* capuz */
+    membro( 0.34f, 1.45f, -1.15f, -0.75f, 0.10f, 0.07f, 0.64f, roupa, pele);
+    membro(-0.34f, 1.45f, -0.70f,  0.35f, 0.10f, 0.07f, 0.64f, roupa, pele);
+    caixa(-0.15f, 1.00f, 0.42f, 0.06f, 0.16f, 0.30f, RGB(40,42,48));  /* arma */
+    caixa(-0.15f, 1.07f, 0.88f, 0.03f, 0.06f, 0.18f, RGB(22,22,25));  /* cano */
+    caixa(-0.15f, 0.82f, 0.50f, 0.04f, 0.18f, 0.07f, RGB(30,30,34));  /* carregador */
     sceGumPopMatrix();
 }
 
@@ -475,7 +674,8 @@ static int toca(const Bloco *b, float x, float z, float r)
 static int bloqueado(float x, float y, float z, float ox, float oz)
 {
     int i;
-    if (x * x + z * z > (ARENA - 0.6f) * (ARENA - 0.6f)) return 1;
+    if (mapa == 0 && x * x + z * z > (ARENA - 0.6f) * (ARENA - 0.6f)) return 1;
+    if (mapa == 1 && (fabsf(x) > LARG - 0.8f || fabsf(z) > COMP - 0.6f)) return 1;
     for (i = 0; i < n_blocos; i++) {
         const Bloco *b = &blocos[i];
         if (toca(b, x, z, RAIO) && b->topo > y + DEGRAU && b->base < y + 1.8f) return 1;
@@ -498,7 +698,12 @@ static float apoio(float x, float y, float z)
 static int camara_tapada(float x, float y, float z)
 {
     int i;
-    if (x * x + z * z > (ARENA - 0.3f) * (ARENA - 0.3f)) return 1;
+    for (i = 0; i < 4 && mapa == 0; i++)                      /* telhados */
+        if (fabsf(x - casas[i][0]) < 4.5f && fabsf(z - casas[i][1]) < 4.0f &&
+            y > 2.8f && y < 4.5f) return 1;
+    if (mapa == 0 && fabsf(x) < 4.5f && fabsf(z) < 4.5f && y > 4.8f && y < 5.5f) return 1;
+    if (mapa == 0 && x * x + z * z > (ARENA - 0.3f) * (ARENA - 0.3f)) return 1;
+    if (mapa == 1 && (fabsf(x) > LARG - 0.5f || fabsf(z) > COMP - 0.4f || y > 7.4f)) return 1;
     for (i = 0; i < n_blocos; i++) {
         const Bloco *b = &blocos[i];
         if (toca(b, x, z, 0.3f) && y > b->base - 0.2f && y < b->topo + 0.2f) return 1;
@@ -550,15 +755,17 @@ static void iniciar_graficos(void)
 
 int main(void)
 {
-    float passo = 0, x = 0, y = 0, z = 24, vy = 0, ang = GU_PI, cam = GU_PI;
-    const float ox = 0, oz = -24;  /* adversario (parado nesta versao) */
+    float passo = 0, x = 0, y = 0, z = 22, vy = 0, ang = GU_PI, cam = GU_PI;
+    float ox = 0, oz = -22;
+    int start_antes = 0;  /* adversario (parado nesta versao) */
     SceCtrlData pad;
+    float perto = 5.0f, incl = 0.0f;
     int th = sceKernelCreateThread("callbacks", thread_callbacks, 0x11, 0x1000, 0, 0);
 
     if (th >= 0) sceKernelStartThread(th, 0, 0);
     sceCtrlSetSamplingCycle(0);
     sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
-    criar_mapa();
+    criar_armazem();
     criar_textura();
     iniciar_graficos();
 
@@ -566,9 +773,22 @@ int main(void)
         float ax, az, frente, lado, nx, nz;
         sceCtrlReadBufferPositive(&pad, 1);
 
-        /* L e R rodam a camara; analogico move; X salta */
-        if (pad.Buttons & PSP_CTRL_LTRIGGER) cam += 0.045f;
-        if (pad.Buttons & PSP_CTRL_RTRIGGER) cam -= 0.045f;
+        if ((pad.Buttons & PSP_CTRL_START) && !start_antes) {   /* troca de mapa */
+            mapa = !mapa;
+            n_blocos = 0;
+            tipo_atual = T_NADA;
+            if (mapa) criar_armazem(); else criar_mapa();
+            x = 0; y = 0; vy = 0; cam = GU_PI; incl = 0;
+            z = mapa ? 22 : 24;
+            oz = -z;
+        }
+        start_antes = (pad.Buttons & PSP_CTRL_START) != 0;
+
+        /* quadrado/bola rodam, triangulo/X olham cima/baixo; analogico move; L salta */
+        if (pad.Buttons & PSP_CTRL_SQUARE) cam += 0.045f;
+        if (pad.Buttons & PSP_CTRL_CIRCLE) cam -= 0.045f;
+        if ((pad.Buttons & PSP_CTRL_TRIANGLE) && incl < 1.0f) incl += 0.03f;
+        if ((pad.Buttons & PSP_CTRL_CROSS) && incl > -1.0f) incl -= 0.03f;
         ax = (pad.Lx - 128) / 128.0f;
         az = (pad.Ly - 128) / 128.0f;
         if (fabsf(ax) < 0.25f) ax = 0;  /* zona morta */
@@ -578,13 +798,14 @@ int main(void)
         lado = ax;
         nx = (sinf(cam) * frente - cosf(cam) * lado) * 0.14f;
         nz = (cosf(cam) * frente + sinf(cam) * lado) * 0.14f;
-        if (nx != 0 || nz != 0) { ang = atan2f(nx, nz); passo += 0.22f; }
+        if (nx != 0 || nz != 0) passo += 0.22f;
         else passo = 0;
+        ang = cam;                       /* o personagem olha para onde a camara aponta */
         if (!bloqueado(x + nx, y, z, ox, oz)) x += nx;  /* eixos separados: */
         if (!bloqueado(x, y, z + nz, ox, oz)) z += nz;  /* desliza na parede */
         {
             float h = apoio(x, y, z);
-            if ((pad.Buttons & PSP_CTRL_CROSS) && y <= h + 0.01f) vy = 0.18f;
+            if ((pad.Buttons & PSP_CTRL_LTRIGGER) && y <= h + 0.01f) vy = 0.18f;
             vy -= 0.012f;                                /* gravidade */
             y += vy;
             h = apoio(x, y > h ? y : h, z);
@@ -603,27 +824,48 @@ int main(void)
         sceGumMatrixMode(GU_VIEW);
         sceGumLoadIdentity();
         {
-            float ex = x, ey = y + 1.6f, ez = z;
+            float fx = sinf(cam), fz = cosf(cam), rx = -cosf(cam), rz = sinf(cam);
+            float ex = x, ey = y + 1.7f, ez = z, teto = 100.0f;
             int i;
-            for (i = 1; i <= 20; i++) {  /* a camara aproxima-se se houver parede */
-                float d = i * 0.28f;
-                float tx = x - sinf(cam) * d, ty = y + 1.6f + i * 0.11f, tz = z - cosf(cam) * d;
+            for (i = 0; i < 4 && mapa == 0; i++)
+                if (y < 2.0f && fabsf(x - casas[i][0]) < 4.2f && fabsf(z - casas[i][1]) < 3.6f)
+                    teto = 2.15f;                              /* dentro de casa */
+            if (mapa == 0 && y > 1.5f && fabsf(x) < 4.4f && fabsf(z) < 4.4f) teto = 4.6f;
+            if (mapa == 1 && y < 1.5f && fabsf(x) < 3.2f && fabsf(z) < 1.3f) teto = 2.0f;
+            perto = 0;
+            for (i = 1; i <= 20; i++) {       /* afasta-se ate 3 m, se nao houver parede */
+                float t = i / 20.0f, d = 2.7f * t, lado = 0.75f * t;
+                float tx = x - fx * d + rx * lado, tz = z - fz * d + rz * lado;
+                float ty = y + 1.7f + t * (0.55f - incl * 1.3f);
+                if (ty > teto) ty = teto;
                 if (camara_tapada(tx, ty, tz)) break;
-                ex = tx; ey = ty; ez = tz;
+                ex = tx; ey = ty; ez = tz; perto = d;
             }
-            if (ex == x && ez == z) { ex -= sinf(cam) * 0.1f; ez -= cosf(cam) * 0.1f; }
-            ScePspFVector3 olho = { ex, ey, ez };
-            ScePspFVector3 alvo = { x + sinf(cam), y + 1.4f, z + cosf(cam) };
-            ScePspFVector3 cima = { 0, 1, 0 };
-            sceGumLookAt(&olho, &alvo, &cima);
+            ey += (2.7f - perto) * 0.3f;       /* junto a parede, a camara sobe */
+            if (ey > teto) ey = teto;
+            {
+                ScePspFVector3 olho = { ex, ey, ez };
+                ScePspFVector3 alvo = { x + fx * 4 + rx * 0.75f, y + 1.45f + incl * 2.6f,
+                                        z + fz * 4 + rz * 0.75f };
+                ScePspFVector3 cima = { 0, 1, 0 };
+                sceGumLookAt(&olho, &alvo, &cima);
+            }
         }
 
         sceGumMatrixMode(GU_MODEL);
         sceGumLoadIdentity();
 
-        cenario(x, y, z);
-        boneco(x, y, z, ang, passo, RGB(70,95,60));
-        boneco(ox, 0, oz, 0, 0, RGB(140,50,40));
+        if (mapa == 1) {
+            sceGuFog(25.0f, 90.0f, RGB(110,110,108));
+            desenhar_armazem();
+        } else {
+            sceGuFog(35.0f, 110.0f, RGB(150,195,230));
+            cenario(x, y, z);
+        }
+        if (perto > 0.8f)                /* camara colada: nao tapa o ecra */
+            boneco(x, y, z, ang - 0.6f, passo, RGB(45,105,75));
+        boneco(ox, 0, oz, 0, 0, RGB(150,50,45));
+        mira();
 
         sceGuFinish();
         sceGuSync(0, 0);
