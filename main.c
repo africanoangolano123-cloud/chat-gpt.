@@ -236,7 +236,7 @@ static void criar_textura(void)
             int v = 185 + manchas / 6 + grao / 9;            /* graos */
             if (grao > 250) v -= 75;                         /* pedrinhas */
             if (v > 255) v = 255;
-            areia[j * 64 + i] = RGB(v, v, v);
+            areia[j * 64 + i] = RGB(v, v - 18, v - 42);
         }
     }
     for (j = 0; j < 64; j++) {
@@ -245,11 +245,11 @@ static void criar_textura(void)
             int v = 195 + ((ic / 32 + fiada * 3) % 4) * 14 + ACASO / 10;  /* blocos */
             if (j % 16 < 2 || ic % 32 < 2) v = 130;                       /* juntas */
             if (v > 255) v = 255;
-            tex_pedra[j * 64 + i] = RGB(v, v, v);
+            tex_pedra[j * 64 + i] = RGB(v, v - 12, v - 27);
             v = 210 + ((i / 16) % 2) * 20 + ACASO / 14 - ((j + (i / 16) * 7) % 9 == 0) * 35;
             if (i % 16 < 2 || j < 6 || j > 57) v = 140;                   /* tabuas e aros */
             if (v > 255) v = 255;
-            tex_madeira[j * 64 + i] = RGB(v, v, v);
+            tex_madeira[j * 64 + i] = RGB(v, (v * 72) / 100, (v * 43) / 100);
         }
     }
     for (j = 0; j < 64; j++) {
@@ -258,13 +258,13 @@ static void criar_textura(void)
             int v = onda[i % 8] - ACASO / 16;                /* chapa ondulada */
             int d = i - j, borda = i < 6 || i > 57 || j < 6 || j > 57;
             if (v > 255) v = 255;
-            tex_chapa[j * 64 + i] = RGB(v, v, v);
+            tex_chapa[j * 64 + i] = RGB(v - 8, v - 5, v);
             v = 195 + ACASO / 8 - ((i / 11) % 2) * 18 - (i % 11 == 0) * 60;  /* tabuas */
             if (borda || (d > -5 && d < 5)) v = 225 + ACASO / 12;             /* moldura */
             if (i == 6 || i == 57 || j == 6 || j == 57) v = 100;
             if (i < 2 || i > 61 || j < 2 || j > 61) v = 90;
             if (v > 255) v = 255;
-            tex_caixa[j * 64 + i] = RGB(v, v, v);
+            tex_caixa[j * 64 + i] = RGB(v, (v * 76) / 100, (v * 50) / 100);
         }
     }
     for (i = 0; i < 64; i++) tex_lisa[i] = RGB(255, 255, 255);
@@ -282,9 +282,9 @@ static void chao(void)
             int r2 = i * i + j * j;
             unsigned int cor;
             if (r2 > 340) continue;
-            cor = RGB(215, 175, 115);        /* areia */
-            if (r2 > 30 && r2 < 42) cor = RGB(150,125,90);    /* anel no chao */
-            if (r2 > 265) cor = RGB(95, 150, 65); /* relva fora */
+            cor = RGB(238, 194, 132);        /* areia quente */
+            if (r2 > 30 && r2 < 42) cor = RGB(158,126,86);   /* anel de terra */
+            if (r2 > 265) cor = RGB(72, 132, 54);             /* relva fora */
             v = (VerticeTex *)sceGuGetMemory(6 * sizeof(VerticeTex));
             for (k = 0; k < 6; k++) {
                 v[k].u = ((i & 1) + dx[k]) * 0.5f;
@@ -341,9 +341,12 @@ static void arvore(float x, float z)
 {
     sombra_chao(x, 0, z, 1.9f);
     cilindro(x, 0, z, 0.38f, 0.25f, 2.8f, RGB(110,80,50));
-    bola(x, 3.3f, z, 1.6f, 1.1f, RGB(50,120,45));
-    bola(x + 0.8f, 3.9f, z + 0.3f, 1.0f, 0.8f, RGB(70,140,50));
-    bola(x - 0.7f, 4.1f, z - 0.4f, 0.9f, 0.7f, RGB(80,155,60));
+    /* copas em camadas para reduzir o aspeto de esfera geometrica */
+    bola(x, 3.15f, z, 1.35f, 0.95f, RGB(38,105,34));
+    bola(x + 0.72f, 3.65f, z + 0.28f, 0.92f, 0.72f, RGB(55,132,42));
+    bola(x - 0.68f, 3.82f, z - 0.38f, 0.88f, 0.72f, RGB(68,145,48));
+    bola(x + 0.12f, 4.12f, z - 0.55f, 0.72f, 0.60f, RGB(82,158,55));
+    bola(x - 0.28f, 3.52f, z + 0.72f, 0.76f, 0.62f, RGB(48,122,38));
 }
 
 static void palmeira(float x, float z)
