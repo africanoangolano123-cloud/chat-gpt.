@@ -98,7 +98,7 @@ static void cilindro(float x, float y, float z, float r1, float r2, float h, uns
 /* elipsoide de malha triangular: formas arredondadas sem blocos */
 static void elipse(float x, float y, float z, float rx, float ry, float rz, unsigned int cor)
 {
-    const int bandas = 8, fatias = 12;
+    const int bandas = 10, fatias = 16;
     VerticeTex *v = (VerticeTex *)sceGuGetMemory(bandas * fatias * 6 * sizeof(VerticeTex));
     int i, j, n = 0;
     for (i = 0; i < bandas; i++) {
@@ -816,6 +816,40 @@ static void rect(int x, int y, int w, int h, unsigned int cor)
     sceGuDrawArray(GU_SPRITES, GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, v);
 }
 
+/* Logotipo BATTLE ZONE em bitmap 5x7, desenhado sem ficheiros externos. */
+static void desenhar_logo(void)
+{
+    static const unsigned char glifos[9][7] = {
+        {30,17,17,30,17,17,30}, /* B */
+        {14,17,17,31,17,17,17}, /* A */
+        {31,4,4,4,4,4,4},       /* T */
+        {16,16,16,16,16,16,31},/* L */
+        {31,16,16,30,16,16,31},/* E */
+        {31,1,2,4,8,16,31},     /* Z */
+        {14,17,17,17,17,17,14},/* O */
+        {17,17,17,31,17,17,17},/* N */
+        {0,0,0,0,0,0,0}         /* espaco */
+    };
+    static const unsigned char texto[11] = {0,0,0,0,0,0,8,1,7,3,4}; /* BATTLE ZONE */
+    int i, r, c, x = 177;
+    sceGuDisable(GU_TEXTURE_2D);
+    sceGuDisable(GU_DEPTH_TEST);
+    sceGuEnable(GU_BLEND);
+    rect(169, 7, 142, 23, 0xA0000000u);
+    for (i = 0; i < 11; i++) {
+        int g = texto[i];
+        for (r = 0; r < 7; r++)
+            for (c = 0; c < 5; c++)
+                if (glifos[g][r] & (1 << (4 - c)))
+                    rect(x + c * 2, 14 + r * 2, 2, 2,
+                         (i < 6) ? RGB(245,205,75) : 0xFFFFFFFFu);
+        x += 12;
+    }
+    sceGuDisable(GU_BLEND);
+    sceGuEnable(GU_DEPTH_TEST);
+    sceGuEnable(GU_TEXTURE_2D);
+}
+
 static void icone(int tipo, int x, int y, unsigned int c)   /* 56 x 28 */
 {
     if (tipo == 0) {                                   /* punho */
@@ -949,11 +983,11 @@ static void iniciar_graficos(void)
 int main(void)
 {
     float passo = 0, x = 0, y = 0, z = 22, vy = 0, ang = GU_PI, cam = GU_PI;
-    float ox = 0, oz = -22;
+    float ox = 1.8f, oz = z - 8.0f;
     int start_antes = 0, antes = 0, menu = 0, sel = 1;
     float giro = 0, ang_bot = GU_PI, passo_bot = 0;
     int vida_jogador = 100, vida_bot = 100, espera_ataque_bot = 0, espera_ataque_jogador = 0;
-    int bot_vivo = 1;
+    int bot_vivo = 1, bot_respawn = 0;
     SceCtrlData pad;
     float perto = 5.0f, incl = 0.0f;
     int th = sceKernelCreateThread("callbacks", thread_callbacks, 0x11, 0x1000, 0, 0);
@@ -977,9 +1011,9 @@ int main(void)
             if (mapa) criar_armazem(); else criar_mapa();
             x = 0; y = 0; vy = 0; cam = GU_PI; incl = 0;
             z = mapa ? 22 : 24;
-            oz = -z;
+            oz = z - 8.0f;
             repor_armas(z);
-            ox = 0; oz = -z; ang_bot = 0; vida_jogador = 100; vida_bot = 100; bot_vivo = 1;
+            ox = 1.8f; oz = z - 8.0f; ang_bot = 0; vida_jogador = 100; vida_bot = 100; bot_vivo = 1; bot_respawn = 0;
             espera_ataque_bot = espera_ataque_jogador = 0;
             menu = 0;
         }
@@ -1069,6 +1103,15 @@ int main(void)
             }
             if (dist > 0.05f) ang_bot = atan2f(dx, dzb);
         }
+        if (!bot_vivo) {
+            bot_respawn++;
+            if (bot_respawn >= 180) {
+                ox = x + 1.8f; oz = z - 8.0f;
+                if (bloqueado(ox, 0, oz, x, z)) { ox = x - 1.8f; oz = z - 8.0f; }
+                vida_bot = 100; bot_vivo = 1; bot_respawn = 0;
+                espera_ataque_bot = 30;
+            }
+        }
         if (espera_ataque_bot > 0) espera_ataque_bot--;
         if (espera_ataque_jogador > 0) espera_ataque_jogador--;
         /* X ataca: arma de fogo atinge a distancia; punhos exigem proximidade */
@@ -1139,9 +1182,12 @@ int main(void)
         desenhar_itens(giro);
         if (perto > 0.8f)                /* camara colada: nao tapa o ecra */
             boneco(x, y, z, ang, passo, arma_na_mao, RGB(205,208,214));
-        if (bot_vivo) boneco(ox, 0, oz, ang_bot, passo_bot, 1, RGB(165,45,40));
+        /* O adversario permanece visivel quando derrotado e regressa apos alguns segundos. */
+        boneco(ox, 0, oz, ang_bot, bot_vivo ? passo_bot : 0.0f, 1,
+               bot_vivo ? RGB(165,45,40) : RGB(75,75,78));
         mira();
         interface_armas(menu, sel, item_perto(x, y, z));
+        desenhar_logo();
         /* barras de vida do jogador e do adversario */
         sceGuDisable(GU_TEXTURE_2D); sceGuDisable(GU_DEPTH_TEST); sceGuEnable(GU_BLEND);
         rect(12, 12, 104, 10, 0xB0000000u); rect(14, 14, vida_jogador, 6, RGB(45,220,75));
