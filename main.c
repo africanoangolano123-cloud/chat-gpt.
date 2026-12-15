@@ -830,7 +830,7 @@ static void desenhar_logo(void)
         {17,17,17,31,17,17,17},/* N */
         {0,0,0,0,0,0,0}         /* espaco */
     };
-    static const unsigned char texto[11] = {0,0,0,0,0,0,8,1,7,3,4}; /* BATTLE ZONE */
+    static const unsigned char texto[11] = {0,1,2,2,3,4,8,5,6,7,4}; /* BATTLE ZONE */
     int i, r, c, x = 177;
     sceGuDisable(GU_TEXTURE_2D);
     sceGuDisable(GU_DEPTH_TEST);
