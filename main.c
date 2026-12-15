@@ -1,4 +1,4 @@
-/* Arena Gladiador - versao 7: armazem (START troca de mapa), tetos fixos, texturas, formas redondas, arena redonda, casas, torre, movimento, camara e colisoes */
+/* Arena Gladiador - versao 8: personagem e armas, tetos fixos, texturas, formas redondas, arena redonda, casas, torre, movimento, camara e colisoes */
 #include <pspkernel.h>
 #include <pspdisplay.h>
 #include <pspctrl.h>
@@ -236,7 +236,7 @@ static void criar_textura(void)
             int v = 185 + manchas / 6 + grao / 9;            /* graos */
             if (grao > 250) v -= 75;                         /* pedrinhas */
             if (v > 255) v = 255;
-            areia[j * 64 + i] = RGB(v, v - 18, v - 42);
+            areia[j * 64 + i] = RGB(v, v, v);
         }
     }
     for (j = 0; j < 64; j++) {
@@ -245,11 +245,11 @@ static void criar_textura(void)
             int v = 195 + ((ic / 32 + fiada * 3) % 4) * 14 + ACASO / 10;  /* blocos */
             if (j % 16 < 2 || ic % 32 < 2) v = 130;                       /* juntas */
             if (v > 255) v = 255;
-            tex_pedra[j * 64 + i] = RGB(v, v - 12, v - 27);
+            tex_pedra[j * 64 + i] = RGB(v, v, v);
             v = 210 + ((i / 16) % 2) * 20 + ACASO / 14 - ((j + (i / 16) * 7) % 9 == 0) * 35;
             if (i % 16 < 2 || j < 6 || j > 57) v = 140;                   /* tabuas e aros */
             if (v > 255) v = 255;
-            tex_madeira[j * 64 + i] = RGB(v, (v * 72) / 100, (v * 43) / 100);
+            tex_madeira[j * 64 + i] = RGB(v, v, v);
         }
     }
     for (j = 0; j < 64; j++) {
@@ -258,13 +258,13 @@ static void criar_textura(void)
             int v = onda[i % 8] - ACASO / 16;                /* chapa ondulada */
             int d = i - j, borda = i < 6 || i > 57 || j < 6 || j > 57;
             if (v > 255) v = 255;
-            tex_chapa[j * 64 + i] = RGB(v - 8, v - 5, v);
+            tex_chapa[j * 64 + i] = RGB(v, v, v);
             v = 195 + ACASO / 8 - ((i / 11) % 2) * 18 - (i % 11 == 0) * 60;  /* tabuas */
             if (borda || (d > -5 && d < 5)) v = 225 + ACASO / 12;             /* moldura */
             if (i == 6 || i == 57 || j == 6 || j == 57) v = 100;
             if (i < 2 || i > 61 || j < 2 || j > 61) v = 90;
             if (v > 255) v = 255;
-            tex_caixa[j * 64 + i] = RGB(v, (v * 76) / 100, (v * 50) / 100);
+            tex_caixa[j * 64 + i] = RGB(v, v, v);
         }
     }
     for (i = 0; i < 64; i++) tex_lisa[i] = RGB(255, 255, 255);
@@ -282,9 +282,9 @@ static void chao(void)
             int r2 = i * i + j * j;
             unsigned int cor;
             if (r2 > 340) continue;
-            cor = RGB(238, 194, 132);        /* areia quente */
-            if (r2 > 30 && r2 < 42) cor = RGB(158,126,86);   /* anel de terra */
-            if (r2 > 265) cor = RGB(72, 132, 54);             /* relva fora */
+            cor = RGB(215, 175, 115);        /* areia */
+            if (r2 > 30 && r2 < 42) cor = RGB(150,125,90);    /* anel no chao */
+            if (r2 > 265) cor = RGB(95, 150, 65); /* relva fora */
             v = (VerticeTex *)sceGuGetMemory(6 * sizeof(VerticeTex));
             for (k = 0; k < 6; k++) {
                 v[k].u = ((i & 1) + dx[k]) * 0.5f;
@@ -341,12 +341,9 @@ static void arvore(float x, float z)
 {
     sombra_chao(x, 0, z, 1.9f);
     cilindro(x, 0, z, 0.38f, 0.25f, 2.8f, RGB(110,80,50));
-    /* copas em camadas para reduzir o aspeto de esfera geometrica */
-    bola(x, 3.15f, z, 1.35f, 0.95f, RGB(38,105,34));
-    bola(x + 0.72f, 3.65f, z + 0.28f, 0.92f, 0.72f, RGB(55,132,42));
-    bola(x - 0.68f, 3.82f, z - 0.38f, 0.88f, 0.72f, RGB(68,145,48));
-    bola(x + 0.12f, 4.12f, z - 0.55f, 0.72f, 0.60f, RGB(82,158,55));
-    bola(x - 0.28f, 3.52f, z + 0.72f, 0.76f, 0.62f, RGB(48,122,38));
+    bola(x, 3.3f, z, 1.6f, 1.1f, RGB(50,120,45));
+    bola(x + 0.8f, 3.9f, z + 0.3f, 1.0f, 0.8f, RGB(70,140,50));
+    bola(x - 0.7f, 4.1f, z - 0.4f, 0.9f, 0.7f, RGB(80,155,60));
 }
 
 static void palmeira(float x, float z)
@@ -626,46 +623,190 @@ static void mira(void)   /* cruz no centro do ecra */
     sceGuEnable(GU_TEXTURE_2D);
 }
 
-/* perna (ou braco) que roda a partir da anca (ou ombro) */
-static void membro(float x, float y, float balanco, float dentro, float r1, float r2, float comp,
-                   unsigned int cima, unsigned int ponta)
+/* ===== armas: 0 = maos, 1 = fuzil, 2 = submetralhadora, 3 = pistola ===== */
+#define N_ARMAS 4
+#define MAX_ITENS 12
+typedef struct { int tipo; float x, y, z; } Item;
+static Item itens[MAX_ITENS];
+static int tem[N_ARMAS], arma_na_mao;
+
+static void repor_armas(float z)          /* z = linha onde o jogador comeca */
 {
-    ScePspFVector3 p = { x, y, 0 };
+    int i;
+    for (i = 0; i < MAX_ITENS; i++) itens[i].tipo = 0;
+    tem[0] = 1; tem[1] = 1; tem[2] = 0; tem[3] = 1;
+    arma_na_mao = 1;
+    itens[0].tipo = 2; itens[0].x = -1.8f; itens[0].y = 0; itens[0].z = z - 3.0f;
+}
+
+/* arma ao longo do eixo z, com o punho na origem */
+static void desenhar_arma(int tipo)
+{
+    const unsigned int preto = RGB(28,28,32), metal = RGB(70,72,80), mad = RGB(130,85,45);
+    usar_textura(tex_lisa);
+    if (tipo == 1) {                                        /* fuzil */
+        caixa(0, -0.02f, 0.10f, 0.035f, 0.11f, 0.22f, metal);
+        caixa(0, -0.05f, -0.22f, 0.03f, 0.12f, 0.12f, mad);
+        caixa(0,  0.01f, 0.42f, 0.03f, 0.06f, 0.12f, mad);
+        caixa(0,  0.04f, 0.65f, 0.015f, 0.03f, 0.13f, preto);
+        caixa(0, -0.20f, 0.18f, 0.025f, 0.19f, 0.05f, preto);
+    } else if (tipo == 2) {                                 /* submetralhadora */
+        caixa(0, -0.02f, 0.10f, 0.04f, 0.12f, 0.18f, preto);
+        caixa(0,  0.03f, 0.35f, 0.02f, 0.04f, 0.08f, metal);
+        caixa(0, -0.23f, 0.14f, 0.025f, 0.22f, 0.035f, metal);
+        caixa(0,  0.02f, -0.15f, 0.015f, 0.04f, 0.08f, metal);
+    } else if (tipo == 3) {                                 /* pistola */
+        caixa(0,  0.00f, 0.08f, 0.025f, 0.07f, 0.13f, metal);
+        caixa(0, -0.12f, 0.00f, 0.022f, 0.13f, 0.04f, preto);
+    }
+}
+
+/* perna ou braco com duas partes: dobra no joelho ou no cotovelo */
+static void membro(float x, float y, float raiz, float dentro, float dobra,
+                   float r1, float r2, float comp,
+                   unsigned int cima, unsigned int baixo, int pe, unsigned int ponta)
+{
+    ScePspFVector3 p = { x, y, 0 }, meio = { 0, -comp * 0.5f, 0 };
     sceGumPushMatrix();
     sceGumTranslate(&p);
     sceGumRotateY(dentro);
-    sceGumRotateX(balanco);
-    cilindro(0, -comp * 0.55f, 0, r2 * 1.1f, r1, comp * 0.55f, cima);
-    cilindro(0, -comp, 0, r2 * 0.8f, r2, comp * 0.45f, cima);
-    bola(0, -comp, 0.03f, r2 * 1.1f, r2, ponta);      /* mao ou bota */
+    sceGumRotateX(raiz);
+    cilindro(0, -comp * 0.5f, 0, (r1 + r2) * 0.5f, r1, comp * 0.5f, cima);
+    sceGumTranslate(&meio);
+    sceGumRotateX(dobra);
+    cilindro(0, -comp * 0.5f, 0, r2, (r1 + r2) * 0.5f, comp * 0.5f, baixo);
+    if (pe) {                                              /* tenis */
+        caixa(0, -comp * 0.5f - 0.07f, 0.05f, 0.075f, 0.09f, 0.15f, ponta);
+        caixa(0, -comp * 0.5f - 0.09f, 0.05f, 0.08f, 0.03f, 0.16f, RGB(215,70,55));
+    } else
+        bola(0, -comp * 0.5f, 0, r2 * 1.15f, r2 * 1.3f, ponta);   /* mao */
     sceGumPopMatrix();
 }
 
-static void boneco(float x, float y, float z, float ang, float passo, unsigned int roupa)
+static void boneco(float x, float y, float z, float ang, float passo, int arma, unsigned int casaco)
 {
     ScePspFVector3 pos = { x, y, z };
-    const unsigned int pele = RGB(175,120,85), calca = RGB(48,48,54), bota = RGB(215,215,208);
-    float b = sinf(passo) * 0.6f;
+    const unsigned int pele = RGB(150,100,70), calca = RGB(38,40,48), tenis = RGB(235,235,230);
+    const unsigned int escuro = RGB(40,42,52), branco = RGB(225,228,232);
+    float b = sinf(passo) * 0.65f, c = cosf(passo);
+    float je = passo != 0 && c < 0 ? -c * 1.0f : 0.05f;      /* joelho esquerdo */
+    float jd = passo != 0 && c > 0 ?  c * 1.0f : 0.05f;      /* joelho direito */
     usar_textura(tex_lisa);
-    sombra_chao(x, y, z, 0.6f);
+    sombra_chao(x, y, z, 0.5f);
     usar_textura(tex_lisa);
     sceGumPushMatrix();
     sceGumTranslate(&pos);
     sceGumRotateY(ang);
-    membro(-0.15f, 0.90f,  b, 0, 0.14f, 0.09f, 0.82f, calca, bota);
-    membro( 0.15f, 0.90f, -b, 0, 0.14f, 0.09f, 0.82f, calca, bota);
-    cilindro(0, 0.86f, 0, 0.22f, 0.22f, 0.14f, RGB(30,30,32));       /* cinto */
-    cilindro(0, 0.98f, 0, 0.22f, 0.31f, 0.48f, roupa);               /* casaco */
-    cilindro(0, 1.46f, 0, 0.31f, 0.12f, 0.12f, roupa);               /* ombros */
-    caixa(0, 1.28f, -0.255f, 0.15f, 0.07f, 0.02f, RGB(190,190,185));  /* faixa */
-    bola(0, 1.74f, 0.02f, 0.15f, 0.18f, pele);                       /* cara */
-    bola(0, 1.79f, -0.05f, 0.20f, 0.21f, sombra(roupa, 0.75f));      /* capuz */
-    membro( 0.34f, 1.45f, -1.15f, -0.75f, 0.10f, 0.07f, 0.64f, roupa, pele);
-    membro(-0.34f, 1.45f, -0.70f,  0.35f, 0.10f, 0.07f, 0.64f, roupa, pele);
-    caixa(-0.15f, 1.00f, 0.42f, 0.06f, 0.16f, 0.30f, RGB(40,42,48));  /* arma */
-    caixa(-0.15f, 1.07f, 0.88f, 0.03f, 0.06f, 0.18f, RGB(22,22,25));  /* cano */
-    caixa(-0.15f, 0.82f, 0.50f, 0.04f, 0.18f, 0.07f, RGB(30,30,34));  /* carregador */
+    membro( 0.11f, 0.88f,  b, 0, je, 0.11f, 0.065f, 0.82f, calca, calca, 1, tenis);
+    membro(-0.11f, 0.88f, -b, 0, jd, 0.11f, 0.065f, 0.82f, calca, calca, 1, tenis);
+    cilindro(0, 0.84f, 0, 0.17f, 0.17f, 0.12f, calca);                 /* ancas */
+    cilindro(0, 0.94f, 0, 0.18f, 0.20f, 0.20f, escuro);                /* casaco: baixo */
+    cilindro(0, 1.14f, 0, 0.20f, 0.25f, 0.30f, casaco);                /* peito */
+    cilindro(0, 1.44f, 0, 0.25f, 0.09f, 0.10f, escuro);                /* ombros */
+    caixa(0, 1.00f, 0.19f, 0.012f, 0.44f, 0.035f, branco);             /* fecho */
+    caixa(0, 1.20f, -0.23f, 0.12f, 0.05f, 0.015f, branco);             /* risca nas costas */
+    cilindro(0, 1.52f, 0, 0.065f, 0.065f, 0.08f, pele);                /* pescoco */
+    bola(0, 1.68f, 0.025f, 0.115f, 0.14f, pele);                       /* cara */
+    bola(0, 1.72f, -0.035f, 0.15f, 0.165f, escuro);                    /* capuz */
+    caixa(-0.045f, 1.69f, 0.135f, 0.018f, 0.018f, 0.008f, RGB(20,15,12)); /* olhos */
+    caixa( 0.045f, 1.69f, 0.135f, 0.018f, 0.018f, 0.008f, RGB(20,15,12));
+    cilindro(0, 1.48f, -0.08f, 0.13f, 0.10f, 0.12f, escuro);           /* gola */
+
+    if (arma == 1 || arma == 2) {                                      /* duas maos */
+        membro( 0.27f, 1.44f, -0.55f, -0.55f, -0.95f, 0.08f, 0.050f, 0.62f, casaco, escuro, 0, pele);
+        membro(-0.27f, 1.44f,  0.10f,  0.20f, -1.45f, 0.08f, 0.050f, 0.62f, casaco, escuro, 0, pele);
+    } else if (arma == 3) {                                            /* pistola */
+        membro( 0.27f, 1.44f,  b * 0.7f, 0, -0.25f, 0.08f, 0.050f, 0.62f, casaco, escuro, 0, pele);
+        membro(-0.27f, 1.44f, -0.45f, 0.15f, -0.95f, 0.08f, 0.050f, 0.62f, casaco, escuro, 0, pele);
+    } else {                                                           /* maos livres */
+        membro( 0.28f, 1.44f,  b * 0.8f, 0, -0.30f, 0.08f, 0.050f, 0.62f, casaco, escuro, 0, pele);
+        membro(-0.28f, 1.44f, -b * 0.8f, 0, -0.30f, 0.08f, 0.050f, 0.62f, casaco, escuro, 0, pele);
+    }
+    if (arma) {
+        ScePspFVector3 mao = { arma == 3 ? -0.23f : -0.15f, 1.10f, arma == 3 ? 0.42f : 0.24f };
+        sceGumTranslate(&mao);
+        if (arma != 3) sceGumRotateY(0.22f);
+        desenhar_arma(arma);
+    }
     sceGumPopMatrix();
+}
+
+static void desenhar_itens(float giro)
+{
+    int i;
+    for (i = 0; i < MAX_ITENS; i++) {
+        ScePspFVector3 p = { itens[i].x, itens[i].y + 0.35f, itens[i].z };
+        if (!itens[i].tipo) continue;
+        usar_textura(tex_lisa);
+        sombra_chao(itens[i].x, itens[i].y, itens[i].z, 0.45f);
+        sceGumPushMatrix();
+        sceGumTranslate(&p);
+        sceGumRotateY(giro);
+        desenhar_arma(itens[i].tipo);
+        sceGumPopMatrix();
+    }
+}
+
+static int item_perto(float x, float y, float z)
+{
+    int i;
+    for (i = 0; i < MAX_ITENS; i++)
+        if (itens[i].tipo && fabsf(itens[i].y - y) < 1.0f &&
+            (itens[i].x - x) * (itens[i].x - x) + (itens[i].z - z) * (itens[i].z - z) < 1.7f)
+            return i;
+    return -1;
+}
+
+/* ---- desenho 2D: retangulos no ecra ---- */
+static void rect(int x, int y, int w, int h, unsigned int cor)
+{
+    typedef struct { unsigned int cor; short x, y, z; } V2;
+    V2 *v = (V2 *)sceGuGetMemory(2 * sizeof(V2));
+    v[0].cor = v[1].cor = cor;
+    v[0].x = x; v[0].y = y; v[1].x = x + w; v[1].y = y + h; v[0].z = v[1].z = 0;
+    sceGuDrawArray(GU_SPRITES, GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D, 2, 0, v);
+}
+
+static void icone(int tipo, int x, int y, unsigned int c)   /* 56 x 28 */
+{
+    if (tipo == 0) {                                   /* punho */
+        rect(x + 18, y + 8, 20, 16, c);
+        rect(x + 18, y + 3, 4, 6, c); rect(x + 23, y + 3, 4, 6, c);
+        rect(x + 28, y + 3, 4, 6, c); rect(x + 33, y + 3, 4, 6, c);
+    } else if (tipo == 1) {
+        rect(x + 2, y + 10, 14, 9, c); rect(x + 14, y + 8, 26, 8, c);
+        rect(x + 40, y + 10, 14, 3, c); rect(x + 26, y + 16, 6, 11, c); rect(x + 16, y + 16, 5, 7, c);
+    } else if (tipo == 2) {
+        rect(x + 8, y + 9, 8, 3, c); rect(x + 14, y + 8, 24, 9, c);
+        rect(x + 38, y + 10, 9, 3, c); rect(x + 27, y + 17, 5, 11, c); rect(x + 17, y + 17, 5, 7, c);
+    } else {
+        rect(x + 17, y + 8, 24, 7, c); rect(x + 18, y + 15, 8, 11, c);
+    }
+}
+
+static void interface_armas(int menu, int sel, int perto_item)
+{
+    int i;
+    sceGuDisable(GU_TEXTURE_2D);
+    sceGuDisable(GU_DEPTH_TEST);
+    sceGuEnable(GU_BLEND);
+    rect(408, 8, 64, 36, 0x90000000u);                 /* arma actual */
+    icone(arma_na_mao, 412, 12, 0xFFFFFFFFu);
+    if (perto_item >= 0 && !menu) {                    /* seta: apanhar */
+        rect(208, 222, 64, 40, 0x90000000u);
+        icone(itens[perto_item].tipo, 212, 232, RGB(255,220,60));
+        rect(237, 226, 6, 6, RGB(255,220,60));
+    }
+    if (menu) {
+        for (i = 0; i < N_ARMAS; i++) {
+            int x = 108 + i * 68;
+            rect(x, 214, 62, 40, i == sel ? 0xD000B4FFu : 0x90000000u);
+            icone(i, x + 3, 220, tem[i] ? 0xFFFFFFFFu : 0x50FFFFFFu);
+        }
+    }
+    sceGuDisable(GU_BLEND);
+    sceGuEnable(GU_DEPTH_TEST);
+    sceGuEnable(GU_TEXTURE_2D);
 }
 
 static int toca(const Bloco *b, float x, float z, float r)
@@ -760,7 +901,8 @@ int main(void)
 {
     float passo = 0, x = 0, y = 0, z = 22, vy = 0, ang = GU_PI, cam = GU_PI;
     float ox = 0, oz = -22;
-    int start_antes = 0;  /* adversario (parado nesta versao) */
+    int start_antes = 0, antes = 0, menu = 0, sel = 1;
+    float giro = 0;  /* adversario (parado nesta versao) */
     SceCtrlData pad;
     float perto = 5.0f, incl = 0.0f;
     int th = sceKernelCreateThread("callbacks", thread_callbacks, 0x11, 0x1000, 0, 0);
@@ -770,6 +912,7 @@ int main(void)
     sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
     criar_armazem();
     criar_textura();
+    repor_armas(22);
     iniciar_graficos();
 
     while (!sair) {
@@ -784,8 +927,43 @@ int main(void)
             x = 0; y = 0; vy = 0; cam = GU_PI; incl = 0;
             z = mapa ? 22 : 24;
             oz = -z;
+            repor_armas(z);
+            menu = 0;
         }
         start_antes = (pad.Buttons & PSP_CTRL_START) != 0;
+
+        {                                  /* armas: L + setas, cima, baixo */
+            int novo = pad.Buttons & ~antes, k;
+            antes = pad.Buttons;
+            if (pad.Buttons & PSP_CTRL_LTRIGGER) {
+                if (!menu) { menu = 1; sel = arma_na_mao; }
+                if (novo & (PSP_CTRL_LEFT | PSP_CTRL_RIGHT)) {
+                    int d = (novo & PSP_CTRL_RIGHT) ? 1 : N_ARMAS - 1;
+                    do sel = (sel + d) % N_ARMAS; while (!tem[sel]);
+                }
+            } else {
+                if (menu) { menu = 0; arma_na_mao = sel; }
+                if ((novo & PSP_CTRL_DOWN) && arma_na_mao) {          /* largar */
+                    for (k = 0; k < MAX_ITENS && itens[k].tipo; k++) ;
+                    if (k < MAX_ITENS) {
+                        float lx = x + sinf(ang) * 1.0f, lz = z + cosf(ang) * 1.0f;
+                        if (bloqueado(lx, y, lz, ox, oz)) { lx = x; lz = z; }
+                        itens[k].tipo = arma_na_mao;
+                        itens[k].x = lx; itens[k].z = lz; itens[k].y = apoio(lx, y, lz);
+                        tem[arma_na_mao] = 0;
+                        arma_na_mao = 0;
+                    }
+                }
+                if (novo & PSP_CTRL_UP) {                             /* apanhar */
+                    k = item_perto(x, y, z);
+                    if (k >= 0 && !tem[itens[k].tipo]) {
+                        arma_na_mao = itens[k].tipo;
+                        tem[arma_na_mao] = 1;
+                        itens[k].tipo = 0;
+                    }
+                }
+            }
+        }
 
         /* quadrado/bola rodam, triangulo/X olham cima/baixo; analogico move; L salta */
         if (pad.Buttons & PSP_CTRL_SQUARE) cam += 0.045f;
@@ -803,12 +981,15 @@ int main(void)
         nz = (cosf(cam) * frente + sinf(cam) * lado) * 0.14f;
         if (nx != 0 || nz != 0) passo += 0.22f;
         else passo = 0;
-        ang = cam;                       /* o personagem olha para onde a camara aponta */
+        if (nx != 0 || nz != 0) {          /* o corpo vira-se, suavemente, para onde anda */
+            float alvo_ang = atan2f(nx, nz);
+            ang += atan2f(sinf(alvo_ang - ang), cosf(alvo_ang - ang)) * 0.22f;
+        }
         if (!bloqueado(x + nx, y, z, ox, oz)) x += nx;  /* eixos separados: */
         if (!bloqueado(x, y, z + nz, ox, oz)) z += nz;  /* desliza na parede */
         {
             float h = apoio(x, y, z);
-            if ((pad.Buttons & PSP_CTRL_LTRIGGER) && y <= h + 0.01f) vy = 0.18f;
+            if ((pad.Buttons & PSP_CTRL_RTRIGGER) && y <= h + 0.01f) vy = 0.18f;
             vy -= 0.012f;                                /* gravidade */
             y += vy;
             h = apoio(x, y > h ? y : h, z);
@@ -837,19 +1018,19 @@ int main(void)
             if (mapa == 1 && y < 1.5f && fabsf(x) < 3.2f && fabsf(z) < 1.3f) teto = 2.0f;
             perto = 0;
             for (i = 1; i <= 20; i++) {       /* afasta-se ate 3 m, se nao houver parede */
-                float t = i / 20.0f, d = 2.7f * t, lado = 0.75f * t;
+                float t = i / 20.0f, d = 3.4f * t, lado = 0.65f * t;
                 float tx = x - fx * d + rx * lado, tz = z - fz * d + rz * lado;
-                float ty = y + 1.7f + t * (0.55f - incl * 1.3f);
+                float ty = y + 1.7f + t * (0.50f - incl * 1.4f);
                 if (ty > teto) ty = teto;
                 if (camara_tapada(tx, ty, tz)) break;
                 ex = tx; ey = ty; ez = tz; perto = d;
             }
-            ey += (2.7f - perto) * 0.3f;       /* junto a parede, a camara sobe */
+            ey += (3.4f - perto) * 0.25f;       /* junto a parede, a camara sobe */
             if (ey > teto) ey = teto;
             {
                 ScePspFVector3 olho = { ex, ey, ez };
-                ScePspFVector3 alvo = { x + fx * 4 + rx * 0.75f, y + 1.45f + incl * 2.6f,
-                                        z + fz * 4 + rz * 0.75f };
+                ScePspFVector3 alvo = { x + fx * 4 + rx * 0.65f, y + 1.45f + incl * 2.6f - (3.4f - perto) * 0.3f,
+                                        z + fz * 4 + rz * 0.65f };
                 ScePspFVector3 cima = { 0, 1, 0 };
                 sceGumLookAt(&olho, &alvo, &cima);
             }
@@ -865,10 +1046,13 @@ int main(void)
             sceGuFog(35.0f, 110.0f, RGB(150,195,230));
             cenario(x, y, z);
         }
+        giro += 0.04f;
+        desenhar_itens(giro);
         if (perto > 0.8f)                /* camara colada: nao tapa o ecra */
-            boneco(x, y, z, ang - 0.6f, passo, RGB(45,105,75));
-        boneco(ox, 0, oz, 0, 0, RGB(150,50,45));
+            boneco(x, y, z, ang, passo, arma_na_mao, RGB(205,208,214));
+        boneco(ox, 0, oz, 0, 0, 1, RGB(165,45,40));
         mira();
+        interface_armas(menu, sel, item_perto(x, y, z));
 
         sceGuFinish();
         sceGuSync(0, 0);
