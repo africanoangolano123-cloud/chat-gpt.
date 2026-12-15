@@ -951,7 +951,9 @@ int main(void)
     float passo = 0, x = 0, y = 0, z = 22, vy = 0, ang = GU_PI, cam = GU_PI;
     float ox = 0, oz = -22;
     int start_antes = 0, antes = 0, menu = 0, sel = 1;
-    float giro = 0;  /* adversario (parado nesta versao) */
+    float giro = 0, ang_bot = GU_PI, passo_bot = 0;
+    int vida_jogador = 100, vida_bot = 100, espera_ataque_bot = 0, espera_ataque_jogador = 0;
+    int bot_vivo = 1;
     SceCtrlData pad;
     float perto = 5.0f, incl = 0.0f;
     int th = sceKernelCreateThread("callbacks", thread_callbacks, 0x11, 0x1000, 0, 0);
@@ -977,6 +979,8 @@ int main(void)
             z = mapa ? 22 : 24;
             oz = -z;
             repor_armas(z);
+            ox = 0; oz = -z; ang_bot = 0; vida_jogador = 100; vida_bot = 100; bot_vivo = 1;
+            espera_ataque_bot = espera_ataque_jogador = 0;
             menu = 0;
         }
         start_antes = (pad.Buttons & PSP_CTRL_START) != 0;
@@ -1014,11 +1018,10 @@ int main(void)
             }
         }
 
-        /* quadrado/bola rodam, triangulo/X olham cima/baixo; analogico move; L salta */
+        /* camera: quadrado/bola; triangulo olha para cima; X ataca; R salta */
         if (pad.Buttons & PSP_CTRL_SQUARE) cam += 0.045f;
         if (pad.Buttons & PSP_CTRL_CIRCLE) cam -= 0.045f;
         if ((pad.Buttons & PSP_CTRL_TRIANGLE) && incl < 1.0f) incl += 0.03f;
-        if ((pad.Buttons & PSP_CTRL_CROSS) && incl > -1.0f) incl -= 0.03f;
         ax = (pad.Lx - 128) / 128.0f;
         az = (pad.Ly - 128) / 128.0f;
         if (fabsf(ax) < 0.25f) ax = 0;  /* zona morta */
@@ -1045,6 +1048,43 @@ int main(void)
             if (y <= h) { y = h; vy = 0; }
         }
 
+        /* IA do adversario: persegue, vira-se e ataca; ambos têm vida */
+        if (bot_vivo) {
+            float dx = x - ox, dzb = z - oz;
+            float dist = sqrtf(dx * dx + dzb * dzb);
+            if (dist > 1.25f) {
+                float vel = 0.060f;
+                float bx = (dx / (dist > 0.001f ? dist : 1.0f)) * vel;
+                float bz = (dzb / (dist > 0.001f ? dist : 1.0f)) * vel;
+                if (!bloqueado(ox + bx, 0, oz, x, z)) ox += bx;
+                if (!bloqueado(ox, 0, oz + bz, x, z)) oz += bz;
+                passo_bot += 0.18f;
+            } else {
+                if (espera_ataque_bot <= 0) {
+                    vida_jogador -= 8;
+                    if (vida_jogador < 0) vida_jogador = 0;
+                    espera_ataque_bot = 42;
+                }
+                passo_bot = 0;
+            }
+            if (dist > 0.05f) ang_bot = atan2f(dx, dzb);
+        }
+        if (espera_ataque_bot > 0) espera_ataque_bot--;
+        if (espera_ataque_jogador > 0) espera_ataque_jogador--;
+        /* X ataca: arma de fogo atinge a distancia; punhos exigem proximidade */
+        if ((pad.Buttons & PSP_CTRL_CROSS) && espera_ataque_jogador <= 0 && bot_vivo) {
+            float dx = ox - x, dzb = oz - z;
+            float dist = sqrtf(dx * dx + dzb * dzb);
+            float frente_x = sinf(ang), frente_z = cosf(ang);
+            float proj = dx * frente_x + dzb * frente_z;
+            float lateral = fabsf(dx * frente_z - dzb * frente_x);
+            float alcance = arma_na_mao == 0 ? 1.65f : 10.0f;
+            if (dist <= alcance && proj > 0 && lateral < (arma_na_mao == 0 ? 0.8f : 1.6f)) {
+                vida_bot -= arma_na_mao == 0 ? 12 : (arma_na_mao == 3 ? 24 : 18);
+                if (vida_bot <= 0) { vida_bot = 0; bot_vivo = 0; }
+            }
+            espera_ataque_jogador = arma_na_mao == 0 ? 22 : 12;
+        }
         sceGuStart(GU_DIRECT, lista);
         sceGuClearColor(RGB(150,195,230));
         sceGuClearDepth(0);
@@ -1099,9 +1139,15 @@ int main(void)
         desenhar_itens(giro);
         if (perto > 0.8f)                /* camara colada: nao tapa o ecra */
             boneco(x, y, z, ang, passo, arma_na_mao, RGB(205,208,214));
-        boneco(ox, 0, oz, 0, 0, 1, RGB(165,45,40));
+        if (bot_vivo) boneco(ox, 0, oz, ang_bot, passo_bot, 1, RGB(165,45,40));
         mira();
         interface_armas(menu, sel, item_perto(x, y, z));
+        /* barras de vida do jogador e do adversario */
+        sceGuDisable(GU_TEXTURE_2D); sceGuDisable(GU_DEPTH_TEST); sceGuEnable(GU_BLEND);
+        rect(12, 12, 104, 10, 0xB0000000u); rect(14, 14, vida_jogador, 6, RGB(45,220,75));
+        rect(364, 12, 104, 10, 0xB0000000u); if (bot_vivo) rect(366, 14, vida_bot, 6, RGB(220,55,45));
+        if (!vida_jogador) { rect(170, 120, 140, 28, 0xD0000000u); rect(176, 126, 128, 16, RGB(180,35,35)); }
+        sceGuDisable(GU_BLEND); sceGuEnable(GU_DEPTH_TEST); sceGuEnable(GU_TEXTURE_2D);
 
         sceGuFinish();
         sceGuSync(0, 0);
