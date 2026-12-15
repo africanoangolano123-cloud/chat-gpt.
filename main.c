@@ -95,15 +95,39 @@ static void cilindro(float x, float y, float z, float r1, float r2, float h, uns
     sceGumDrawArray(GU_TRIANGLES, FORMATO, n, 0, v);
 }
 
-/* bola achatada ou alongada: raio r, meia altura ry */
+/* elipsoide de malha triangular: formas arredondadas sem blocos */
+static void elipse(float x, float y, float z, float rx, float ry, float rz, unsigned int cor)
+{
+    const int bandas = 8, fatias = 12;
+    VerticeTex *v = (VerticeTex *)sceGuGetMemory(bandas * fatias * 6 * sizeof(VerticeTex));
+    int i, j, n = 0;
+    for (i = 0; i < bandas; i++) {
+        float p1 = -GU_PI * 0.5f + GU_PI * i / bandas;
+        float p2 = -GU_PI * 0.5f + GU_PI * (i + 1) / bandas;
+        for (j = 0; j < fatias; j++) {
+            float a1 = 2.0f * GU_PI * j / fatias;
+            float a2 = 2.0f * GU_PI * (j + 1) / fatias;
+            float x1 = cosf(p1) * sinf(a1), z1 = cosf(p1) * cosf(a1);
+            float x2 = cosf(p1) * sinf(a2), z2 = cosf(p1) * cosf(a2);
+            float x3 = cosf(p2) * sinf(a2), z3 = cosf(p2) * cosf(a2);
+            float x4 = cosf(p2) * sinf(a1), z4 = cosf(p2) * cosf(a1);
+            unsigned int c1 = sombra(cor, 0.76f + 0.20f * cosf(p1));
+            unsigned int c2 = sombra(cor, 0.76f + 0.20f * cosf(p2));
+            vert(&v[n++], 0, 0, c1, x + x1 * rx, y + sinf(p1) * ry, z + z1 * rz);
+            vert(&v[n++], 0, 0, c1, x + x2 * rx, y + sinf(p1) * ry, z + z2 * rz);
+            vert(&v[n++], 0, 0, c2, x + x3 * rx, y + sinf(p2) * ry, z + z3 * rz);
+            vert(&v[n++], 0, 0, c1, x + x1 * rx, y + sinf(p1) * ry, z + z1 * rz);
+            vert(&v[n++], 0, 0, c2, x + x3 * rx, y + sinf(p2) * ry, z + z3 * rz);
+            vert(&v[n++], 0, 0, c2, x + x4 * rx, y + sinf(p2) * ry, z + z4 * rz);
+        }
+    }
+    sceGumDrawArray(GU_TRIANGLES, FORMATO, n, 0, v);
+}
+
+/* bola achatada ou alongada */
 static void bola(float x, float y, float z, float r, float ry, unsigned int cor)
 {
-    static const float anel[5] = { 0.0f, 0.7f, 1.0f, 0.7f, 0.0f };
-    static const float alt[5]  = { -1.0f, -0.7f, 0.0f, 0.7f, 1.0f };
-    int i;
-    for (i = 0; i < 4; i++)
-        cilindro(x, y + alt[i] * ry, z, r * anel[i], r * anel[i + 1],
-                 (alt[i + 1] - alt[i]) * ry, sombra(cor, 0.7f + 0.1f * i));
+    elipse(x, y, z, r, ry, r);
 }
 
 /* mancha escura no chao */
@@ -661,7 +685,7 @@ static void desenhar_arma(int tipo)
     }
 }
 
-/* perna ou braco com duas partes: dobra no joelho ou no cotovelo */
+/* membros articulados com volumes arredondados */
 static void membro(float x, float y, float raiz, float dentro, float dobra,
                    float r1, float r2, float comp,
                    unsigned int cima, unsigned int baixo, int pe, unsigned int ponta)
@@ -671,57 +695,82 @@ static void membro(float x, float y, float raiz, float dentro, float dobra,
     sceGumTranslate(&p);
     sceGumRotateY(dentro);
     sceGumRotateX(raiz);
-    cilindro(0, -comp * 0.5f, 0, (r1 + r2) * 0.5f, r1, comp * 0.5f, cima);
+    elipse(0, -comp * 0.24f, 0, r1 * 0.92f, comp * 0.29f, r1 * 0.92f, cima);
+    cilindro(0, -comp * 0.5f, 0, r1 * 0.82f, r1, comp * 0.5f, cima);
     sceGumTranslate(&meio);
     sceGumRotateX(dobra);
-    cilindro(0, -comp * 0.5f, 0, r2, (r1 + r2) * 0.5f, comp * 0.5f, baixo);
-    if (pe) {                                              /* tenis */
-        caixa(0, -comp * 0.5f - 0.07f, 0.05f, 0.075f, 0.09f, 0.15f, ponta);
-        caixa(0, -comp * 0.5f - 0.09f, 0.05f, 0.08f, 0.03f, 0.16f, RGB(215,70,55));
-    } else
-        bola(0, -comp * 0.5f, 0, r2 * 1.15f, r2 * 1.3f, ponta);   /* mao */
+    elipse(0, -comp * 0.08f, 0, r2 * 1.12f, r2 * 1.15f, r2 * 1.12f, baixo);
+    cilindro(0, -comp * 0.5f, 0, r2, (r1 + r2) * 0.42f, comp * 0.5f, baixo);
+    if (pe) {
+        elipse(0, -comp * 0.5f - 0.075f, 0.09f, 0.095f, 0.075f, 0.17f, ponta);
+        elipse(0, -comp * 0.5f - 0.105f, 0.12f, 0.087f, 0.025f, 0.145f, RGB(45,45,48));
+    } else {
+        elipse(0, -comp * 0.5f, 0.025f, r2 * 1.30f, r2 * 1.05f, r2 * 1.20f, ponta);
+        elipse(0, -comp * 0.5f - 0.015f, 0.09f, r2 * 0.85f, r2 * 0.62f, r2 * 0.45f, ponta);
+    }
     sceGumPopMatrix();
 }
 
 static void boneco(float x, float y, float z, float ang, float passo, int arma, unsigned int casaco)
 {
     ScePspFVector3 pos = { x, y, z };
-    const unsigned int pele = RGB(150,100,70), calca = RGB(38,40,48), tenis = RGB(235,235,230);
-    const unsigned int escuro = RGB(40,42,52), branco = RGB(225,228,232);
+    const unsigned int pele = RGB(150,100,70), pele_luz = RGB(180,125,90);
+    const unsigned int calca = RGB(38,40,48), botas = RGB(65,55,45);
+    const unsigned int escuro = RGB(35,38,45), branco = RGB(225,220,205);
+    const unsigned int cabelo = RGB(28,22,18), metal = RGB(105,112,120);
     float b = sinf(passo) * 0.65f, c = cosf(passo);
-    float je = passo != 0 && c < 0 ? -c * 1.0f : 0.05f;      /* joelho esquerdo */
-    float jd = passo != 0 && c > 0 ?  c * 1.0f : 0.05f;      /* joelho direito */
+    float je = passo != 0 && c < 0 ? -c * 1.0f : 0.05f;
+    float jd = passo != 0 && c > 0 ?  c * 1.0f : 0.05f;
     usar_textura(tex_lisa);
     sombra_chao(x, y, z, 0.5f);
-    usar_textura(tex_lisa);
     sceGumPushMatrix();
     sceGumTranslate(&pos);
     sceGumRotateY(ang);
-    membro( 0.11f, 0.88f,  b, 0, je, 0.11f, 0.065f, 0.82f, calca, calca, 1, tenis);
-    membro(-0.11f, 0.88f, -b, 0, jd, 0.11f, 0.065f, 0.82f, calca, calca, 1, tenis);
-    cilindro(0, 0.84f, 0, 0.17f, 0.17f, 0.12f, calca);                 /* ancas */
-    cilindro(0, 0.94f, 0, 0.18f, 0.20f, 0.20f, escuro);                /* casaco: baixo */
-    cilindro(0, 1.14f, 0, 0.20f, 0.25f, 0.30f, casaco);                /* peito */
-    cilindro(0, 1.44f, 0, 0.25f, 0.09f, 0.10f, escuro);                /* ombros */
-    caixa(0, 1.00f, 0.19f, 0.012f, 0.44f, 0.035f, branco);             /* fecho */
-    caixa(0, 1.20f, -0.23f, 0.12f, 0.05f, 0.015f, branco);             /* risca nas costas */
-    cilindro(0, 1.52f, 0, 0.065f, 0.065f, 0.08f, pele);                /* pescoco */
-    bola(0, 1.68f, 0.025f, 0.115f, 0.14f, pele);                       /* cara */
-    bola(0, 1.72f, -0.035f, 0.15f, 0.165f, escuro);                    /* capuz */
-    caixa(-0.045f, 1.69f, 0.135f, 0.018f, 0.018f, 0.008f, RGB(20,15,12)); /* olhos */
-    caixa( 0.045f, 1.69f, 0.135f, 0.018f, 0.018f, 0.008f, RGB(20,15,12));
-    cilindro(0, 1.48f, -0.08f, 0.13f, 0.10f, 0.12f, escuro);           /* gola */
 
-    if (arma == 1 || arma == 2) {                                      /* duas maos */
-        membro( 0.27f, 1.44f, -0.55f, -0.55f, -0.95f, 0.08f, 0.050f, 0.62f, casaco, escuro, 0, pele);
-        membro(-0.27f, 1.44f,  0.10f,  0.20f, -1.45f, 0.08f, 0.050f, 0.62f, casaco, escuro, 0, pele);
-    } else if (arma == 3) {                                            /* pistola */
-        membro( 0.27f, 1.44f,  b * 0.7f, 0, -0.25f, 0.08f, 0.050f, 0.62f, casaco, escuro, 0, pele);
-        membro(-0.27f, 1.44f, -0.45f, 0.15f, -0.95f, 0.08f, 0.050f, 0.62f, casaco, escuro, 0, pele);
-    } else {                                                           /* maos livres */
-        membro( 0.28f, 1.44f,  b * 0.8f, 0, -0.30f, 0.08f, 0.050f, 0.62f, casaco, escuro, 0, pele);
-        membro(-0.28f, 1.44f, -b * 0.8f, 0, -0.30f, 0.08f, 0.050f, 0.62f, casaco, escuro, 0, pele);
+    /* pernas, joelhos e botas */
+    membro( 0.115f, 0.88f,  b, 0, je, 0.115f, 0.075f, 0.82f, calca, calca, 1, botas);
+    membro(-0.115f, 0.88f, -b, 0, jd, 0.115f, 0.075f, 0.82f, calca, calca, 1, botas);
+    elipse(0, 0.88f, 0, 0.205f, 0.16f, 0.135f, calca);              /* anca */
+    elipse(0, 0.99f, 0, 0.205f, 0.19f, 0.13f, escuro);              /* cintura */
+    elipse(0, 1.13f, 0, 0.255f, 0.245f, 0.145f, casaco);            /* tronco */
+    elipse(0, 1.30f, 0, 0.285f, 0.145f, 0.155f, casaco);            /* peito */
+    elipse(0, 1.43f, 0, 0.285f, 0.095f, 0.14f, escuro);             /* ombros */
+    elipse(0, 1.00f, 0.135f, 0.19f, 0.045f, 0.025f, RGB(80,65,45)); /* cinto */
+    elipse(0, 1.00f, 0.162f, 0.045f, 0.045f, 0.018f, metal);       /* fivela */
+    elipse(0, 1.19f, 0.145f, 0.018f, 0.17f, 0.012f, branco);       /* costura */
+    elipse(0, 1.19f, -0.145f, 0.16f, 0.035f, 0.012f, escuro);      /* detalhe costas */
+
+    /* pescoço, cabeça, orelhas e cabelo */
+    elipse(0, 1.52f, 0, 0.075f, 0.12f, 0.075f, pele);
+    elipse(0, 1.69f, 0.015f, 0.132f, 0.165f, 0.125f, pele);
+    elipse(-0.132f, 1.69f, 0.005f, 0.035f, 0.055f, 0.035f, pele_luz);
+    elipse( 0.132f, 1.69f, 0.005f, 0.035f, 0.055f, 0.035f, pele_luz);
+    elipse(0, 1.805f, -0.015f, 0.137f, 0.075f, 0.13f, cabelo);    /* cabelo */
+    elipse(0, 1.755f, 0.105f, 0.105f, 0.045f, 0.045f, cabelo);    /* linha do cabelo */
+    elipse(-0.047f, 1.705f, 0.132f, 0.016f, 0.012f, 0.009f, RGB(20,18,16));
+    elipse( 0.047f, 1.705f, 0.132f, 0.016f, 0.012f, 0.009f, RGB(20,18,16));
+    elipse(0, 1.675f, 0.142f, 0.018f, 0.027f, 0.018f, pele_luz); /* nariz */
+    elipse(0, 1.625f, 0.125f, 0.035f, 0.009f, 0.008f, RGB(75,35,30)); /* boca */
+
+    /* braços articulados e ombreiras */
+    elipse( 0.285f, 1.42f, 0, 0.105f, 0.12f, 0.11f, casaco);
+    elipse(-0.285f, 1.42f, 0, 0.105f, 0.12f, 0.11f, casaco);
+    if (arma == 1 || arma == 2) {
+        membro( 0.27f, 1.43f, -0.55f, -0.55f, -0.95f, 0.09f, 0.058f, 0.62f, casaco, escuro, 0, pele);
+        membro(-0.27f, 1.43f,  0.10f,  0.20f, -1.45f, 0.09f, 0.058f, 0.62f, casaco, escuro, 0, pele);
+    } else if (arma == 3) {
+        membro( 0.27f, 1.43f, b * 0.7f, 0, -0.25f, 0.09f, 0.058f, 0.62f, casaco, escuro, 0, pele);
+        membro(-0.27f, 1.43f, -0.45f, 0.15f, -0.95f, 0.09f, 0.058f, 0.62f, casaco, escuro, 0, pele);
+    } else {
+        membro( 0.28f, 1.43f, b * 0.8f, 0, -0.30f, 0.09f, 0.058f, 0.62f, casaco, escuro, 0, pele);
+        membro(-0.28f, 1.43f, -b * 0.8f, 0, -0.30f, 0.09f, 0.058f, 0.62f, casaco, escuro, 0, pele);
     }
+
+    /* equipamento do peito */
+    elipse(0.17f, 1.20f, 0.12f, 0.055f, 0.075f, 0.035f, RGB(65,75,55));
+    elipse(-0.17f, 1.20f, 0.12f, 0.055f, 0.075f, 0.035f, RGB(65,75,55));
+    elipse(0, 1.37f, 0.12f, 0.09f, 0.045f, 0.025f, metal);
+
     if (arma) {
         ScePspFVector3 mao = { arma == 3 ? -0.23f : -0.15f, 1.10f, arma == 3 ? 0.42f : 0.24f };
         sceGumTranslate(&mao);
