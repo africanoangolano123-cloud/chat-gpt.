@@ -12,6 +12,9 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      - name: Check asset tools syntax
+        run: python3 -m py_compile tools/validate_glb.py tools/convert_glb_to_bzm.py
+
       - name: Validate GLB model assets
         run: python3 tools/validate_glb.py --root assets --manifest assets/model_manifest.json
 
