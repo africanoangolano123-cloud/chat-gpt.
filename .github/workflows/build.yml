@@ -18,17 +18,21 @@ jobs:
       - name: Validate GLB model assets
         run: python3 tools/validate_glb.py --root assets --manifest assets/model_manifest.json
 
-      - name: Convert character GLB assets to BZM
+      - name: Convert character and weapon GLB assets to BZM
         run: |
-          mkdir -p build/models
+          mkdir -p build/models/characters build/models/weapons
           found=0
-          for model in assets/characters/*.glb; do
+          for model in assets/characters/*.glb assets/weapons/*.glb; do
             [ -f "$model" ] || continue
             found=1
             name=$(basename "$model" .glb)
-            python3 tools/convert_glb_to_bzm.py "$model" "build/models/$name.bzm"
+            case "$model" in
+              assets/characters/*) output="build/models/characters/$name.bzm" ;;
+              assets/weapons/*) output="build/models/weapons/$name.bzm" ;;
+            esac
+            python3 tools/convert_glb_to_bzm.py "$model" "$output"
           done
-          if [ "$found" = 0 ]; then echo 'No character GLB uploaded yet' > build/models/README.txt; fi
+          if [ "$found" = 0 ]; then echo 'No GLB assets uploaded yet' > build/models/README.txt; fi
 
       - name: Build with PSP SDK
         run: |
