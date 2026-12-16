@@ -12,6 +12,12 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      - name: Unpack uploaded 3D asset bundle
+        run: |
+          if [ -f BATTLE-ZONE-3D-assets.zip ]; then
+            unzip -o BATTLE-ZONE-3D-assets.zip -d .
+          fi
+
       - name: Check asset tools syntax
         run: python3 -m py_compile tools/validate_glb.py tools/convert_glb_to_bzm.py
 
