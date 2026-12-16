@@ -15,6 +15,18 @@ jobs:
       - name: Validate GLB model assets
         run: python3 tools/validate_glb.py --root assets --manifest assets/model_manifest.json
 
+      - name: Convert character GLB assets to BZM
+        run: |
+          mkdir -p build/models
+          found=0
+          for model in assets/characters/*.glb; do
+            [ -f "$model" ] || continue
+            found=1
+            name=$(basename "$model" .glb)
+            python3 tools/convert_glb_to_bzm.py "$model" "build/models/$name.bzm"
+          done
+          if [ "$found" = 0 ]; then echo 'No character GLB uploaded yet' > build/models/README.txt; fi
+
       - name: Build with PSP SDK
         run: |
           docker run --rm \
@@ -29,5 +41,6 @@ jobs:
           path: |
             EBOOT.PBP
             arena.elf
+            build/models/
           if-no-files-found: error
           retention-days: 14
