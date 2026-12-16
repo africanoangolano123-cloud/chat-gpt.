@@ -40,12 +40,15 @@ def main():
         for prim in mesh.get("primitives",[]):
             if prim.get("mode",4)!=4: continue
             a=prim["attributes"]
-            if any(k not in a for k in ("POSITION","JOINTS_0","WEIGHTS_0")):
-                raise ValueError("Mesh is not skinned: "+mesh.get("name","unnamed"))
+            if "POSITION" not in a:
+                raise ValueError("Mesh has no POSITION attribute: "+mesh.get("name","unnamed"))
             pos=read_accessor(doc,blob,a["POSITION"])
             nor=read_accessor(doc,blob,a["NORMAL"]) if "NORMAL" in a else [(0,1,0)]*len(pos)
             uv=read_accessor(doc,blob,a["TEXCOORD_0"]) if "TEXCOORD_0" in a else [(0,0)]*len(pos)
-            joints=read_accessor(doc,blob,a["JOINTS_0"]); weights=read_accessor(doc,blob,a["WEIGHTS_0"])
+            # Character meshes keep their four skin influences. Static weapon meshes
+            # use a harmless identity influence so both asset types share BZM1 layout.
+            joints=read_accessor(doc,blob,a["JOINTS_0"]) if "JOINTS_0" in a else [(0,0,0,0)]*len(pos)
+            weights=read_accessor(doc,blob,a["WEIGHTS_0"]) if "WEIGHTS_0" in a else [(1,0,0,0)]*len(pos)
             vb=bytearray()
             for p,n,t,j,w in zip(pos,nor,uv,joints,weights):
                 ww=[max(0.0,float(x)) for x in w]; sm=sum(ww); ww=[x/sm for x in ww] if sm else [1,0,0,0]
