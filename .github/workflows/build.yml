@@ -70,6 +70,14 @@ jobs:
             pspdev/pspdev:latest \
             sh -c 'export PSPDEV=/usr/local/pspdev; export PATH="$PATH:$PSPDEV/bin"; cd /source; psp-config --pspsdk-path; make clean; make'
 
+      - name: Prepare PSP installation folder
+        run: |
+          set -e
+          mkdir -p dist/PSP/GAME/Arena/models/characters dist/PSP/GAME/Arena/models/weapons
+          cp EBOOT.PBP dist/PSP/GAME/Arena/EBOOT.PBP
+          cp build/models/characters/*.bzm dist/PSP/GAME/Arena/models/characters/
+          cp build/models/weapons/*.bzs dist/PSP/GAME/Arena/models/weapons/
+
       - name: Upload PSP files and converted 3D models
         uses: actions/upload-artifact@v4
         with:
@@ -77,7 +85,7 @@ jobs:
           path: |
             EBOOT.PBP
             arena.elf
-            build/models/
+            dist/PSP/GAME/Arena/
             assets/model_manifest.json
           if-no-files-found: error
           retention-days: 14
