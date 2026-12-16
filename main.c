@@ -1241,7 +1241,7 @@ static void marcar_rasto(int quem, float ax, float ay, float az, float bx, float
 }
 
 /* tiro do jogador: do olho da camara para a mira */
-static void disparar(float x, float y, float z, const float *olho, const float *alvo, float perto)
+static void disparar(float x, float y, float z, float ang, const float *olho, const float *alvo, float perto)
 {
     float dx = alvo[0] - olho[0], dy = alvo[1] - olho[1], dz = alvo[2] - olho[2];
     float n = sqrtf(dx * dx + dy * dy + dz * dz), t, px = x, py = y + 1.2f, pz = z;
@@ -1252,7 +1252,13 @@ static void disparar(float x, float y, float z, const float *olho, const float *
     if (!arma_na_mao) {                                        /* soco: sem pontapes */
         soco_t = 10;
         soco_lado = !soco_lado;
-        if (hypotf(bot.x - x, bot.z - z) < 1.7f && y < 1.5f) acertou = 1;
+        {
+            float dx = bot.x - x, dz = bot.z - z, d = hypotf(dx, dz);
+            float a_frente = dx * sinf(ang) + dz * cosf(ang);
+            /* o soco so acerta a frente do jogador e nao atravessa paredes */
+            if (!bot.morto && d < 1.55f && a_frente > 0.15f && y < 1.5f &&
+                ve(x, y + 1.0f, z, bot.x, 1.0f, bot.z)) acertou = 1;
+        }
     } else {
         /* ajuda na mira: se o inimigo estiver quase na cruz, o tiro vai para ele */
         float ex = bot.x - olho[0], ey = 1.2f - olho[1], ez = bot.z - olho[2];
@@ -1705,7 +1711,7 @@ int main(void)
                 if ((pad.Buttons & PSP_CTRL_RTRIGGER) && !menu && !fim_ronda) {
                     ang = cam;                                /* vira-se para disparar */
                     if (!tiro_espera && !recarga) {
-                        disparar(x, y, z, o, a, perto);
+                        disparar(x, y, z, ang, o, a, perto);
                         tiro_espera = espera[arma_na_mao];
                         if (arma_na_mao && !--mun[arma_na_mao]) recarga = 80;
                     }
