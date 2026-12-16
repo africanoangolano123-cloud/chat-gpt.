@@ -5,6 +5,7 @@
 #include <pspgu.h>
 #include <pspgum.h>
 #include <math.h>
+#include "weapon_models.h"
 
 PSP_MODULE_INFO("ArenaGladiador", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
@@ -642,6 +643,7 @@ static void repor_armas(float z)          /* z = linha onde o jogador comeca */
 /* arma ao longo do eixo z, com o punho na origem */
 static void desenhar_arma(int tipo)
 {
+    if (bz_weapon_draw(tipo)) return;
     const unsigned int preto = RGB(28,28,32), metal = RGB(70,72,80), mad = RGB(130,85,45);
     usar_textura(tex_lisa);
     if (tipo == 1) {                                        /* fuzil */
@@ -1552,6 +1554,7 @@ int main(void)
     criar_treino();
     criar_bau();
     criar_textura();
+    bz_weapons_init();
     novo_jogo(comeco[mapa], &x, &y, &z, &cam, &ang);
     iniciar_graficos();
 
@@ -1767,6 +1770,7 @@ int main(void)
         sceGuSwapBuffers();
     }
 
+    bz_weapons_shutdown();
     sceGuTerm();
     sceKernelExitGame();
     return 0;
