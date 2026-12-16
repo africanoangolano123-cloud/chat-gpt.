@@ -12,6 +12,9 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      - name: Validate GLB model assets
+        run: python3 tools/validate_glb.py --root assets --manifest assets/model_manifest.json
+
       - name: Build with PSP SDK
         run: |
           docker run --rm \
