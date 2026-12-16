@@ -761,7 +761,9 @@ static void boneco(float x, float y, float z, float ang, float passo, int arma,
     float b = sinf(passo) * 0.75f * anda, c = cosf(passo);
     float je = anda && c < 0 ? -c * 1.25f : 0.08f, jd = anda && c > 0 ? c * 1.25f : 0.08f;
     float anca_e = b - 0.12f * anda, anca_d = -b - 0.12f * anda, alto = 0.86f, tronco = 0.20f * anda;
+    float golpe = soco > 0 ? sinf((10 - soco) * GU_PI / 10.0f) : 0.0f;
 
+    tronco += golpe * 0.10f;                                  /* impulso do tronco no soco */
     if (pose == 1) {                                           /* agachado */
         alto = 0.58f; tronco = 0.35f;
         anca_e = -1.10f + b * 0.35f; anca_d = -1.10f - b * 0.35f;
@@ -818,11 +820,11 @@ static void boneco(float x, float y, float z, float ang, float passo, int arma,
         } else if (soco > 0) {
             /* soco frontal alternado: um braco estende, o outro protege */
             if (soco_lado) {
-                braco( 0.245f, -1.35f, 0.0f, -0.12f, escuro, pele);
+                braco( 0.245f, -0.45f - golpe * 0.90f, 0.0f, -1.05f + golpe * 0.93f, escuro, pele);
                 braco(-0.245f, -0.45f, 0.0f, -1.05f, escuro, pele);
             } else {
                 braco( 0.245f, -0.45f, 0.0f, -1.05f, escuro, pele);
-                braco(-0.245f, -1.35f, 0.0f, -0.12f, escuro, pele);
+                braco(-0.245f, -0.45f - golpe * 0.90f, 0.0f, -1.05f + golpe * 0.93f, escuro, pele);
             }
         } else {
             braco( 0.245f,  b * 0.9f, 0.0f, -0.45f - anda * 0.6f, escuro, pele);
