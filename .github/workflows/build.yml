@@ -51,6 +51,12 @@ jobs:
             python3 tools/convert_glb_to_bzm.py "$model" "$output"
           done
 
+      - name: Validate converted BZM packages
+        run: |
+          set -e
+          python3 -m py_compile tools/validate_bzm.py
+          python3 tools/validate_bzm.py build/models/characters/*.bzm build/models/weapons/*.bzm
+
       - name: Build with PSP SDK
         run: |
           docker run --rm \
