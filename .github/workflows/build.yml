@@ -12,11 +12,24 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Unpack uploaded 3D asset bundle
+      - name: Unpack character and weapon ZIPs
         run: |
-          if [ -f BATTLE-ZONE-3D-assets.zip ]; then
-            unzip -o BATTLE-ZONE-3D-assets.zip -d .
+          set -e
+          mkdir -p assets/characters assets/weapons /tmp/bz-characters /tmp/bz-weapons
+          if [ -f pp.zip ]; then
+            unzip -oq pp.zip -d /tmp/bz-characters
+            find /tmp/bz-characters -type f -iname '*.glb' -exec cp {} assets/characters/ \;
           fi
+          if [ -f arma.zip ]; then
+            unzip -oq arma.zip -d /tmp/bz-weapons
+            find /tmp/bz-weapons -type f -iname '*.glb' -exec cp {} assets/weapons/ \;
+          fi
+          echo "Character GLBs:"
+          find assets/characters -maxdepth 1 -type f -iname '*.glb' -printf '%f (%s bytes)\n'
+          echo "Weapon GLBs:"
+          find assets/weapons -maxdepth 1 -type f -iname '*.glb' -printf '%f (%s bytes)\n'
+          test "$(find assets/characters -maxdepth 1 -type f -iname '*.glb' | wc -l)" -gt 0
+          test "$(find assets/weapons -maxdepth 1 -type f -iname '*.glb' | wc -l)" -gt 0
 
       - name: Check asset tools syntax
         run: python3 -m py_compile tools/validate_glb.py tools/convert_glb_to_bzm.py
@@ -26,11 +39,10 @@ jobs:
 
       - name: Convert character and weapon GLB assets to BZM
         run: |
+          set -e
           mkdir -p build/models/characters build/models/weapons
-          found=0
           for model in assets/characters/*.glb assets/weapons/*.glb; do
             [ -f "$model" ] || continue
-            found=1
             name=$(basename "$model" .glb)
             case "$model" in
               assets/characters/*) output="build/models/characters/$name.bzm" ;;
@@ -38,7 +50,6 @@ jobs:
             esac
             python3 tools/convert_glb_to_bzm.py "$model" "$output"
           done
-          if [ "$found" = 0 ]; then echo 'No GLB assets uploaded yet' > build/models/README.txt; fi
 
       - name: Build with PSP SDK
         run: |
@@ -47,7 +58,7 @@ jobs:
             pspdev/pspdev:latest \
             sh -c 'export PSPDEV=/usr/local/pspdev; export PATH="$PATH:$PSPDEV/bin"; cd /source; psp-config --pspsdk-path; make clean; make'
 
-      - name: Upload PSP files
+      - name: Upload PSP files and converted 3D models
         uses: actions/upload-artifact@v4
         with:
           name: BATTLE-ZONE-PSP-EBOOT
@@ -55,5 +66,6 @@ jobs:
             EBOOT.PBP
             arena.elf
             build/models/
+            assets/model_manifest.json
           if-no-files-found: error
           retention-days: 14
