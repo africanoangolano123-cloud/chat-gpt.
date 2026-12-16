@@ -91,12 +91,21 @@ static int load_one(int type, const char *path)
     }
     free(raw); m->mesh_count=nm; m->vertex_count=count; m->ready=1; return 1;
 }
+static void load_with_fallback(int type, const char *name)
+{
+    char relative[160];
+    char absolute[192];
+    /* PSP homebrew normally starts in its own game folder. */
+    snprintf(relative, sizeof(relative), "models/weapons/%s", name);
+    snprintf(absolute, sizeof(absolute), "ms0:/PSP/GAME/Arena/models/weapons/%s", name);
+    if (!load_one(type, relative)) load_one(type, absolute);
+}
 void bz_weapons_init(void)
 {
-    load_one(1,"ms0:/PSP/GAME/Arena/models/weapons/free_fire_scar_incubator_3d_model.bzs");
-    load_one(2,"ms0:/PSP/GAME/Arena/models/weapons/cobra_mp40_free_fire.bzs");
-    load_one(3,"ms0:/PSP/GAME/Arena/models/weapons/xm8level_max_free_fire_3d_model.bzs");
-    load_one(4,"ms0:/PSP/GAME/Arena/models/weapons/green_flame_draco_m1014_evo_gun_skin_free_fire.bzs");
+    load_with_fallback(1,"free_fire_scar_incubator_3d_model.bzs");
+    load_with_fallback(2,"cobra_mp40_free_fire.bzs");
+    load_with_fallback(3,"xm8level_max_free_fire_3d_model.bzs");
+    load_with_fallback(4,"green_flame_draco_m1014_evo_gun_skin_free_fire.bzs");
 }
 int bz_weapon_draw(int type)
 {
