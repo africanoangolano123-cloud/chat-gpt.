@@ -747,9 +747,12 @@ static void braco(float x, float raiz, float dentro, float dobra,
     sceGumPopMatrix();
 }
 
+/* soco: temporizador e braco alternado do jogador */
+static int soco_t = 0, soco_lado = 0;
+
 /* pose: 0 de pe, 1 agachado, 2 no ar */
 static void boneco(float x, float y, float z, float ang, float passo, int arma,
-                   unsigned int casaco, int caido, int pose, int costas)
+                   unsigned int casaco, int caido, int pose, int costas, int soco)
 {
     ScePspFVector3 pos = { x, y, z };
     const unsigned int pele = RGB(168,116,82), calca = RGB(36,38,46), tenis = RGB(236,236,232);
@@ -812,6 +815,15 @@ static void boneco(float x, float y, float z, float ang, float passo, int arma,
         } else if (arma == 3) {
             braco( 0.235f,  b * 0.7f, 0, -0.35f, escuro, pele);
             braco(-0.235f, -0.45f, 0.15f, -0.95f, escuro, pele);
+        } else if (soco > 0) {
+            /* soco frontal alternado: um braco estende, o outro protege */
+            if (soco_lado) {
+                braco( 0.245f, -1.35f, 0.0f, -0.12f, escuro, pele);
+                braco(-0.245f, -0.45f, 0.0f, -1.05f, escuro, pele);
+            } else {
+                braco( 0.245f, -0.45f, 0.0f, -1.05f, escuro, pele);
+                braco(-0.245f, -1.35f, 0.0f, -0.12f, escuro, pele);
+            }
         } else {
             braco( 0.245f,  b * 0.9f, 0.0f, -0.45f - anda * 0.6f, escuro, pele);
             braco(-0.245f, -b * 0.9f, 0.0f, -0.45f - anda * 0.6f, escuro, pele);
@@ -1235,7 +1247,9 @@ static void disparar(float x, float y, float z, const float *olho, const float *
     int acertou = 0;
     dx /= n; dy /= n; dz /= n;
 
-    if (!arma_na_mao) {                                        /* soco */
+    if (!arma_na_mao) {                                        /* soco: sem pontapes */
+        soco_t = 10;
+        soco_lado = !soco_lado;
         if (hypotf(bot.x - x, bot.z - z) < 1.7f && y < 1.5f) acertou = 1;
     } else {
         /* ajuda na mira: se o inimigo estiver quase na cruz, o tiro vai para ele */
@@ -1604,6 +1618,7 @@ int main(void)
                 if (tem[k] && k != arma_na_mao && k != 3) nas_costas = k;
             if (poder_t) poder_t--;
             if (poder_espera) poder_espera--;
+            if (soco_t) soco_t--;
         }
 
         /* quadrado/bola rodam, triangulo/X olham cima/baixo; analogico move;
@@ -1728,8 +1743,8 @@ int main(void)
         }
         if (perto > 0.8f && !mira2x)     /* camara colada: nao tapa o ecra */
             boneco(x, y, z, ang, passo, arma_na_mao, RGB(214,218,226), vida <= 0,
-                   no_ar ? 2 : agachado, nas_costas);
-        boneco(bot.x, 0, bot.z, bot.ang, bot.passo, 1, RGB(178,48,42), bot.morto, 0, 0);
+                   no_ar ? 2 : agachado, nas_costas, soco_t);
+        boneco(bot.x, 0, bot.z, bot.ang, bot.passo, 1, RGB(178,48,42), bot.morto, 0, 0, 0);
         desenhar_rastos();
         if (ult_t) { num_dano = ult_dano; num_t = ult_t; ult_t = 0; }
         if (mira2x) luneta(); else mira();
