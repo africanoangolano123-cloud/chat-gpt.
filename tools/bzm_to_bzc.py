@@ -92,7 +92,8 @@ def convert(src,dst):
                     if w<=0 or j>=len(joints): continue
                     joint_node=int(joints[j])
                     if joint_node<0 or joint_node>=len(world) or j>=len(ibms): continue
-                    skin_matrix=mul(mesh_inverse,mul(world[joint_node],list(map(float,ibms[j]))))\n                    q=transform(skin_matrix,p)
+                    skin_matrix=mul(mesh_inverse,mul(world[joint_node],list(map(float,ibms[j]))))
+                    q=transform(skin_matrix,p)
                     for a in range(3): accum[a]+=q[a]*w
                     total+=w
                 if total>1e-8: p=tuple(v/total for v in accum)
