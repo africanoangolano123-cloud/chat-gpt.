@@ -32,7 +32,7 @@ jobs:
           test "$(find assets/weapons -maxdepth 1 -type f -iname '*.glb' | wc -l)" -gt 0
 
       - name: Check asset tools syntax
-        run: python3 -m py_compile tools/validate_glb.py tools/convert_glb_to_bzm.py tools/convert_bzm_to_bzs.py tools/validate_bzs.py
+        run: python3 -m py_compile tools/validate_glb.py tools/convert_glb_to_bzm.py tools/convert_bzm_to_bzs.py tools/validate_bzs.py tools/bzm_to_bzc.py
 
       - name: Validate GLB model assets
         run: python3 tools/validate_glb.py --root assets --manifest assets/model_manifest.json
@@ -63,6 +63,17 @@ jobs:
           python3 tools/validate_bzm.py build/models/characters/*.bzm build/models/weapons/*.bzm
           python3 tools/validate_bzs.py build/models/weapons/*.bzs
 
+      - name: Bake static character meshes for PSP renderer
+        run: |
+          set -e
+          mkdir -p build/models/characters_psp
+          for model in build/models/characters/*.bzm; do
+            [ -f "$model" ] || continue
+            name=$(basename "$model" .bzm)
+            python3 tools/bzm_to_bzc.py "$model" "build/models/characters_psp/$name.bzc"
+          done
+          test "$(find build/models/characters_psp -name '*.bzc' | wc -l)" -gt 0
+
       - name: Build with PSP SDK
         run: |
           docker run --rm \
@@ -75,7 +86,7 @@ jobs:
           set -e
           mkdir -p dist/PSP/GAME/Arena/models/characters dist/PSP/GAME/Arena/models/weapons
           cp EBOOT.PBP dist/PSP/GAME/Arena/EBOOT.PBP
-          cp build/models/characters/*.bzm dist/PSP/GAME/Arena/models/characters/
+          cp build/models/characters_psp/*.bzc dist/PSP/GAME/Arena/models/characters/
           cp build/models/weapons/*.bzs dist/PSP/GAME/Arena/models/weapons/
 
       - name: Upload PSP files and converted 3D models
