@@ -83,9 +83,25 @@ int bz_character_draw(int id,float phase,int pose,int punch,int punch_side) {
   } else if(v.y>=0.90f && v.y<1.48f && fabsf(v.x)>0.13f) {
    float side=v.x>=0.0f?1.0f:-1.0f;
    int si=side>0.0f?1:0;
+   float pulso=sinf(phase*1.7f+(side>0.0f?0.0f:1.2f))*0.045f;
+   float pulso_soco=(punch>0 && ((punch_side&&side>0.0f)||(!punch_side&&side<0.0f)))?punch_power*0.18f:0.0f;
    rotate_x_about(&v,side*0.22f,1.42f,0.0f,arm_cs[si],arm_sn[si]);
+   /* Cotovelo e pulso: antebraco acompanha a corrida e fecha a mao no soco. */
+   if(v.y<1.20f)
+    rotate_x_about(&v,side*0.25f,1.19f,0.0f,
+                   cosf(pulso+pulso_soco),sinf(pulso+pulso_soco));
+   if(v.y<1.02f)
+    rotate_x_about(&v,side*0.25f,1.02f,0.0f,
+                   cosf(-pulso*0.7f-pulso_soco*0.5f),sinf(-pulso*0.7f-pulso_soco*0.5f));
   } else if(v.y>=1.49f) {
+   float cabeca=sinf(phase*0.8f)*0.018f;
    rotate_y_about(&v,0.0f,1.55f,0.0f,head_cs,head_sn);
+   rotate_x_about(&v,0.0f,1.52f,0.0f,cosf(cabeca),sinf(cabeca));
+  } else if(v.y<=0.08f && v.y>=-0.08f) {
+   /* Tornozelos e pes: pequena inclinacao alternada ao caminhar e ao saltar. */
+   float lado=v.x>=0.0f?1.0f:-1.0f;
+   float pe=lado*walk*0.12f+(pose==2?lado*0.22f:0.0f);
+   rotate_x_about(&v,lado*0.105f,0.10f,0.0f,cosf(pe),sinf(pe));
   }
   if(pose==1 && v.y<0.85f) v.y-=0.08f*(0.85f-v.y)/0.77f;
   posed[id][i]=v;
