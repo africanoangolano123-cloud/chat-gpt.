@@ -786,8 +786,16 @@ static void boneco(float x, float y, float z, float ang, float passo, int arma,
         sceGumTranslate(&h);
         sceGumRotateX(-GU_PI / 2);
     }
-    /* Use imported Inosuke mesh when available; keep the procedural fallback. */
+    /* Imported meshes are static: add a light whole-body gait and punch lean. */
     if (bz_character_draw(personagem)) {
+        if (!caido) {
+            float balan = passo != 0 ? fabsf(sinf(passo * 2.0f)) * 0.035f : 0.0f;
+            float inclina = soco > 0 ? sinf((10 - soco) * GU_PI / 10.0f) * 0.10f : 0.0f;
+            ScePspFVector3 anim = { 0.0f, balan, 0.0f };
+            sceGumTranslate(&anim);
+            sceGumRotateX(inclina);
+            sceGumRotateZ(passo != 0 ? sinf(passo) * 0.035f : 0.0f);
+        }
         if (arma) {
             ScePspFVector3 mao = { arma == 3 ? -0.20f : -0.13f, 1.10f, arma == 3 ? 0.40f : 0.24f };
             sceGumPushMatrix(); sceGumTranslate(&mao);
