@@ -86,6 +86,7 @@ jobs:
           set -e
           mkdir -p dist/PSP/GAME/Arena/models/characters dist/PSP/GAME/Arena/models/weapons
           cp EBOOT.PBP dist/PSP/GAME/Arena/EBOOT.PBP
+          if [ -f ICON0.PNG ]; then cp ICON0.PNG dist/PSP/GAME/Arena/ICON0.PNG; fi
           cp build/models/characters_psp/*.bzc dist/PSP/GAME/Arena/models/characters/
           cp build/models/weapons/*.bzs dist/PSP/GAME/Arena/models/weapons/
 
