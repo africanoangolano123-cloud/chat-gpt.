@@ -755,7 +755,8 @@ static int soco_t = 0, soco_lado = 0;
 
 /* pose: 0 de pe, 1 agachado, 2 no ar */
 static void boneco(float x, float y, float z, float ang, float passo, int arma,
-                   unsigned int casaco, int caido, int pose, int costas, int soco)
+                   unsigned int casaco, int caido, int pose, int costas, int soco,
+                   int personagem)
 {
     ScePspFVector3 pos = { x, y, z };
     const unsigned int pele = RGB(168,116,82), calca = RGB(36,38,46), tenis = RGB(236,236,232);
@@ -786,7 +787,7 @@ static void boneco(float x, float y, float z, float ang, float passo, int arma,
         sceGumRotateX(-GU_PI / 2);
     }
     /* Use imported Inosuke mesh when available; keep the procedural fallback. */
-    if (bz_character_draw(0)) {
+    if (bz_character_draw(personagem)) {
         if (arma) {
             ScePspFVector3 mao = { arma == 3 ? -0.20f : -0.13f, 1.10f, arma == 3 ? 0.40f : 0.24f };
             sceGumPushMatrix(); sceGumTranslate(&mao);
@@ -1772,8 +1773,8 @@ int main(void)
         }
         if (perto > 0.8f && !mira2x)     /* camara colada: nao tapa o ecra */
             boneco(x, y, z, ang, passo, arma_na_mao, RGB(214,218,226), vida <= 0,
-                   no_ar ? 2 : agachado, nas_costas, soco_t);
-        boneco(bot.x, 0, bot.z, bot.ang, bot.passo, 1, RGB(178,48,42), bot.morto, 0, 0, 0);
+                   no_ar ? 2 : agachado, nas_costas, soco_t, 0);
+        boneco(bot.x, 0, bot.z, bot.ang, bot.passo, 1, RGB(178,48,42), bot.morto, 0, 0, 0, 2);
         desenhar_rastos();
         if (ult_t) { num_dano = ult_dano; num_t = ult_t; ult_t = 0; }
         if (mira2x) luneta(); else mira();
