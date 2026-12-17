@@ -756,7 +756,7 @@ static int soco_t = 0, soco_lado = 0;
 /* pose: 0 de pe, 1 agachado, 2 no ar */
 static void boneco(float x, float y, float z, float ang, float passo, int arma,
                    unsigned int casaco, int caido, int pose, int costas, int soco,
-                   int personagem)
+                   int personagem, int impacto)
 {
     ScePspFVector3 pos = { x, y, z };
     const unsigned int pele = RGB(168,116,82), calca = RGB(36,38,46), tenis = RGB(236,236,232);
@@ -793,10 +793,11 @@ static void boneco(float x, float y, float z, float ang, float passo, int arma,
         float balan = (fase != 0.0f) ? fabsf(sinf(fase * 2.0f)) * 0.045f : 0.0f;
         float inclina = soco > 0 ? sinf((10 - soco) * GU_PI / 10.0f) * 0.13f : 0.0f;
         float lateral = soco > 0 ? (soco_lado ? -1.0f : 1.0f) * sinf((10 - soco) * GU_PI / 10.0f) * 0.055f : 0.0f;
-        ScePspFVector3 anim = { lateral, balan + (pose == 2 ? 0.035f : 0.0f), 0.0f };
+        float recuo = impacto > 0 ? sinf(impacto * GU_PI / 8.0f) : 0.0f;
+        ScePspFVector3 anim = { lateral, balan + (pose == 2 ? 0.035f : 0.0f), -recuo * 0.055f };
         sceGumTranslate(&anim);
-        sceGumRotateZ(passo != 0.0f ? sinf(fase) * 0.045f : 0.0f);
-        sceGumRotateX(inclina + (pose == 2 ? -0.08f : 0.0f));
+        sceGumRotateZ((passo != 0.0f ? sinf(fase) * 0.045f : 0.0f) + recuo * 0.07f);
+        sceGumRotateX(inclina + (pose == 2 ? -0.08f : 0.0f) - recuo * 0.12f));
     }
     if (bz_character_draw(personagem, passo, pose, soco, soco_lado)) {
         if (arma) {
@@ -1799,8 +1800,8 @@ int main(void)
         }
         if (perto > 0.8f && !mira2x)     /* camara colada: nao tapa o ecra */
             boneco(x, y, z, ang, passo, arma_na_mao, RGB(214,218,226), vida <= 0,
-                   no_ar ? 2 : agachado, nas_costas, soco_t, 0);
-        boneco(bot.x, 0, bot.z, bot.ang, bot.passo, 1, RGB(178,48,42), bot.morto, 0, 0, 0, 2);
+                   no_ar ? 2 : agachado, nas_costas, soco_t, 0, 0);
+        boneco(bot.x, 0, bot.z, bot.ang, bot.passo, 1, RGB(178,48,42), bot.morto, 0, 0, 0, 2, bot.impacto);
         desenhar_rastos();
         if (ult_t) { num_dano = ult_dano; num_t = ult_t; ult_t = 0; }
         if (mira2x) luneta(); else mira();
