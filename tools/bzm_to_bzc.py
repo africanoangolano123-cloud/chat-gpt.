@@ -32,6 +32,21 @@ def transform(m,p):
             m[1]*x+m[5]*y+m[9]*z+m[13],
             m[2]*x+m[6]*y+m[10]*z+m[14])
 
+def inverse(m):
+    # Gauss-Jordan inverse; convert column-major matrix to row-major augmented rows.
+    a=[[float(m[col*4+row]) for col in range(4)]+[1.0 if row==col else 0.0 for col in range(4)] for row in range(4)]
+    for col in range(4):
+        pivot=max(range(col,4),key=lambda row:abs(a[row][col]))
+        if abs(a[pivot][col])<1e-12: raise ValueError("singular node transform")
+        a[col],a[pivot]=a[pivot],a[col]
+        div=a[col][col]
+        a[col]=[v/div for v in a[col]]
+        for row in range(4):
+            if row==col: continue
+            factor=a[row][col]
+            a[row]=[a[row][j]-factor*a[col][j] for j in range(8)]
+    return [a[row][col+4] for col in range(4) for row in range(4)]
+
 def convert(src,dst):
     raw=Path(src).read_bytes()
     if raw[:4]!=b"BZM1": raise ValueError("invalid BZM1")
@@ -61,6 +76,7 @@ def convert(src,dst):
         skin=meta.get("skins",[])[skin_id] if 0<=skin_id<len(meta.get("skins",[])) else None
         joints=skin.get("joints",[]) if skin else []
         ibms=skin.get("inverse_bind_matrices",[]) if skin else []
+        mesh_inverse=inverse(world[node_id]) if skin and 0<=node_id<len(world) else None
         vstart=vbase+mesh["vertex_offset"]*56
         istart=ibase+mesh["index_offset"]*4
         for k in range(mesh["index_count"]):
@@ -76,7 +92,7 @@ def convert(src,dst):
                     if w<=0 or j>=len(joints): continue
                     joint_node=int(joints[j])
                     if joint_node<0 or joint_node>=len(world) or j>=len(ibms): continue
-                    q=transform(mul(world[joint_node],list(map(float,ibms[j]))),p)
+                    skin_matrix=mul(mesh_inverse,mul(world[joint_node],list(map(float,ibms[j]))))\n                    q=transform(skin_matrix,p)
                     for a in range(3): accum[a]+=q[a]*w
                     total+=w
                 if total>1e-8: p=tuple(v/total for v in accum)
