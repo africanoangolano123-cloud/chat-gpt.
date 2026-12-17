@@ -798,7 +798,7 @@ static void boneco(float x, float y, float z, float ang, float passo, int arma,
         sceGumRotateZ(passo != 0.0f ? sinf(fase) * 0.045f : 0.0f);
         sceGumRotateX(inclina + (pose == 2 ? -0.08f : 0.0f));
     }
-    if (bz_character_draw(personagem)) {
+    if (bz_character_draw(personagem, passo, pose, soco, soco_lado)) {
         if (arma) {
             ScePspFVector3 mao = { arma == 3 ? -0.20f : -0.13f, 1.10f, arma == 3 ? 0.40f : 0.24f };
             sceGumPushMatrix(); sceGumTranslate(&mao);

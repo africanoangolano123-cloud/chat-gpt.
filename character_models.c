@@ -1,4 +1,4 @@
-/* BZC1 static character mesh loader for PSP. */
+/* BZC1 static character meshes with lightweight PSP-side limb posing. */
 #include <pspkernel.h>
 #include <pspiofilemgr.h>
 #include <pspgu.h>
@@ -10,7 +10,7 @@
 #include "character_models.h"
 
 typedef struct { unsigned int color; float x,y,z; } BzCharVertex;
-static BzCharVertex *verts[4];
+static BzCharVertex *verts[4], *posed[4];
 static unsigned int counts[4];
 static unsigned int rd32c(const unsigned char *p) {
  return (unsigned int)p[0]|((unsigned int)p[1]<<8)|((unsigned int)p[2]<<16)|((unsigned int)p[3]<<24);
@@ -31,10 +31,11 @@ static int load_char(int id,const char *name) {
  got=sceIoRead(fd,raw,(int)(n*12)); sceIoClose(fd);
  if(got!=(int)(n*12)) { free(raw); return 0; }
  verts[id]=(BzCharVertex*)malloc(n*sizeof(BzCharVertex));
- if(!verts[id]) { free(raw); return 0; }
+ posed[id]=(BzCharVertex*)malloc(n*sizeof(BzCharVertex));
+ if(!verts[id]||!posed[id]) { free(raw); free(verts[id]); free(posed[id]); verts[id]=posed[id]=0; return 0; }
  for(i=0;i<n;i++) {
   float x,y,z; memcpy(&x,raw+i*12,4); memcpy(&y,raw+i*12+4,4); memcpy(&z,raw+i*12+8,4);
-  if(!isfinite(x)||!isfinite(y)||!isfinite(z)) { free(raw); free(verts[id]); verts[id]=0; return 0; }
+  if(!isfinite(x)||!isfinite(y)||!isfinite(z)) { free(raw); free(verts[id]); free(posed[id]); verts[id]=posed[id]=0; return 0; }
   verts[id][i].color=0xFFFFFFFF; verts[id][i].x=x; verts[id][i].y=y; verts[id][i].z=z;
  }
  free(raw); counts[id]=n; return 1;
@@ -45,14 +46,45 @@ void bz_characters_init(void) {
  load_char(2,"obito_free_fire_original_rig.bzc");
  load_char(3,"orochimaru_pose_figure.bzc");
 }
-int bz_character_draw(int id) {
- if(id<0||id>3||!verts[id]) return 0;
+static void rotate_x_about(BzCharVertex *v,float px,float py,float pz,float a) {
+ float y=v->y-py,z=v->z-pz,cs=cosf(a),sn=sinf(a);
+ v->y=py+y*cs-z*sn; v->z=pz+y*sn+z*cs;
+}
+static void rotate_y_about(BzCharVertex *v,float px,float py,float pz,float a) {
+ float x=v->x-px,z=v->z-pz,cs=cosf(a),sn=sinf(a);
+ v->x=px+x*cs+z*sn; v->z=pz-z*sn+x*0.0f+z*cs;
+}
+int bz_character_draw(int id,float phase,int pose,int punch,int punch_side) {
+ unsigned int i;
+ float walk=(phase!=0.0f)?sinf(phase):0.0f;
+ float punch_power=punch>0?sinf((10-punch)*3.14159265f/10.0f):0.0f;
+ if(id<0||id>3||!verts[id]||!posed[id]) return 0;
+ for(i=0;i<counts[id];i++) {
+  BzCharVertex v=verts[id][i];
+  /* Approximate articulated joints using normalized bind-pose regions.
+     Legs swing in opposition; arms counter-swing and one arm extends on punch. */
+  if(v.y<0.79f && v.y>0.08f) {
+   float side=v.x>=0.0f?1.0f:-1.0f;
+   float a=side*walk*0.30f;
+   if(pose==2) a+=side*0.20f;
+   rotate_x_about(&v,side*0.105f,0.82f,0.0f,a);
+  } else if(v.y>=0.90f && v.y<1.48f && fabsf(v.x)>0.13f) {
+   float side=v.x>=0.0f?1.0f:-1.0f;
+   float a=-side*walk*0.22f;
+   if(punch>0 && ((punch_side&&side>0)||(!punch_side&&side<0)))
+    a-=punch_power*0.95f;
+   rotate_x_about(&v,side*0.22f,1.42f,0.0f,a);
+  } else if(v.y>=1.49f) {
+   rotate_y_about(&v,0.0f,1.55f,0.0f,sinf(phase*0.35f)*0.025f);
+  }
+  if(pose==1 && v.y<0.85f) v.y-=0.08f*(0.85f-v.y)/0.77f;
+  posed[id][i]=v;
+ }
  sceGuDisable(GU_TEXTURE_2D);
- sceGumScale(&(ScePspFVector3){1.0f,1.0f,1.0f});
- sceGumDrawArray(GU_TRIANGLES,GU_COLOR_8888|GU_VERTEX_32BITF|GU_TRANSFORM_3D,counts[id],0,verts[id]);
+ sceGumDrawArray(GU_TRIANGLES,GU_COLOR_8888|GU_VERTEX_32BITF|GU_TRANSFORM_3D,counts[id],0,posed[id]);
  sceGuEnable(GU_TEXTURE_2D);
  return 1;
 }
 void bz_characters_shutdown(void) {
- int i; for(i=0;i<4;i++){ free(verts[i]); verts[i]=0; counts[i]=0; }
+ int i; for(i=0;i<4;i++){ free(verts[i]); free(posed[i]); verts[i]=posed[i]=0; counts[i]=0; }
 }
