@@ -1599,6 +1599,8 @@ int main(void)
     criar_treino();
     criar_bau();
     criar_textura();
+    /* Fixa a pasta de trabalho para encontrar os modelos no PPSSPP/PSP. */
+    sceIoChdir("ms0:/PSP/GAME/Arena");
     bz_weapons_init();
     bz_characters_init();
     novo_jogo(comeco[mapa], &x, &y, &z, &cam, &ang);
