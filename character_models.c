@@ -52,7 +52,7 @@ static void rotate_x_about(BzCharVertex *v,float px,float py,float pz,float a) {
 }
 static void rotate_y_about(BzCharVertex *v,float px,float py,float pz,float a) {
  float x=v->x-px,z=v->z-pz,cs=cosf(a),sn=sinf(a);
- v->x=px+x*cs+z*sn; v->z=pz-z*sn+x*0.0f+z*cs;
+ v->x=px+x*cs+z*sn; v->z=pz-x*sn+z*cs;
 }
 int bz_character_draw(int id,float phase,int pose,int punch,int punch_side) {
  unsigned int i;
