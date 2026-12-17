@@ -1249,7 +1249,7 @@ static void nova_ronda(float *x, float *y, float *z, float *cam, float *ang)
     *x = 0; *y = 0; *z = inicio_z; *cam = GU_PI; *ang = GU_PI;
     bot.x = 0; bot.z = -inicio_z; bot.ang = 0; bot.passo = 0;
     bot.vida = vida = VIDA_MAX;
-    bot.balas = 30; bot.recarga = bot.espera = bot.viu = bot.morto = 0;
+    bot.balas = 30; bot.recarga = bot.espera = bot.viu = bot.morto = bot.impacto = 0;
     for (i = 0; i < N_ARMAS; i++) mun[i] = carrega[i];
     recarga = tiro_espera = fim_ronda = dor = 0;
     rasto_t[0] = rasto_t[1] = 0;
