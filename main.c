@@ -6,6 +6,7 @@
 #include <pspgum.h>
 #include <math.h>
 #include "weapon_models.h"
+#include "character_models.h"
 
 PSP_MODULE_INFO("ArenaGladiador", 0, 1, 0);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
@@ -784,6 +785,22 @@ static void boneco(float x, float y, float z, float ang, float passo, int arma,
         sceGumTranslate(&h);
         sceGumRotateX(-GU_PI / 2);
     }
+    /* Use imported Inosuke mesh when available; keep the procedural fallback. */
+    if (bz_character_draw(0)) {
+        if (arma) {
+            ScePspFVector3 mao = { arma == 3 ? -0.20f : -0.13f, 1.10f, arma == 3 ? 0.40f : 0.24f };
+            sceGumPushMatrix(); sceGumTranslate(&mao);
+            if (arma != 3) sceGumRotateY(0.22f);
+            desenhar_arma(arma); sceGumPopMatrix();
+        }
+        if (costas) {
+            ScePspFVector3 q = { 0.02f, 1.16f, -0.19f };
+            sceGumPushMatrix(); sceGumTranslate(&q); sceGumRotateY(GU_PI / 2);
+            sceGumRotateX(-1.0f); desenhar_arma(costas); sceGumPopMatrix();
+        }
+        sceGumPopMatrix();
+        return;
+    }
     perna( 0.095f, alto, anca_e, je, calca, tenis);
     perna(-0.095f, alto, anca_d, jd, calca, tenis);
 
@@ -1555,6 +1572,7 @@ int main(void)
     criar_bau();
     criar_textura();
     bz_weapons_init();
+    bz_characters_init();
     novo_jogo(comeco[mapa], &x, &y, &z, &cam, &ang);
     iniciar_graficos();
 
@@ -1770,6 +1788,7 @@ int main(void)
         sceGuSwapBuffers();
     }
 
+    bz_characters_shutdown();
     bz_weapons_shutdown();
     sceGuTerm();
     sceKernelExitGame();
