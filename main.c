@@ -786,16 +786,19 @@ static void boneco(float x, float y, float z, float ang, float passo, int arma,
         sceGumTranslate(&h);
         sceGumRotateX(-GU_PI / 2);
     }
-    /* Imported meshes are static: add a light whole-body gait and punch lean. */
+    /* Os GLB importados ainda nao trazem clips de ossos: animamos o corpo
+       inteiro aqui, ANTES do desenho, para a corrida, salto e soco serem visiveis. */
+    if (!caido) {
+        float fase = passo;
+        float balan = (fase != 0.0f) ? fabsf(sinf(fase * 2.0f)) * 0.045f : 0.0f;
+        float inclina = soco > 0 ? sinf((10 - soco) * GU_PI / 10.0f) * 0.13f : 0.0f;
+        float lateral = soco > 0 ? (soco_lado ? -1.0f : 1.0f) * sinf((10 - soco) * GU_PI / 10.0f) * 0.055f : 0.0f;
+        ScePspFVector3 anim = { lateral, balan + (pose == 2 ? 0.035f : 0.0f), 0.0f };
+        sceGumTranslate(&anim);
+        sceGumRotateZ(passo != 0.0f ? sinf(fase) * 0.045f : 0.0f);
+        sceGumRotateX(inclina + (pose == 2 ? -0.08f : 0.0f));
+    }
     if (bz_character_draw(personagem)) {
-        if (!caido) {
-            float balan = passo != 0 ? fabsf(sinf(passo * 2.0f)) * 0.035f : 0.0f;
-            float inclina = soco > 0 ? sinf((10 - soco) * GU_PI / 10.0f) * 0.10f : 0.0f;
-            ScePspFVector3 anim = { 0.0f, balan, 0.0f };
-            sceGumTranslate(&anim);
-            sceGumRotateX(inclina);
-            sceGumRotateZ(passo != 0 ? sinf(passo) * 0.035f : 0.0f);
-        }
         if (arma) {
             ScePspFVector3 mao = { arma == 3 ? -0.20f : -0.13f, 1.10f, arma == 3 ? 0.40f : 0.24f };
             sceGumPushMatrix(); sceGumTranslate(&mao);
