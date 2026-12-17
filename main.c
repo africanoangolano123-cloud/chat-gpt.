@@ -1156,7 +1156,7 @@ static const int carrega[N_ARMAS] = {  0, 30, 35, 12,  6,   5 };    /* balas no 
 
 typedef struct {
     float x, z, ang, passo;
-    int vida, espera, balas, recarga, viu, morto;
+    int vida, espera, balas, recarga, viu, morto, impacto;
 } Bot;
 static Bot bot;
 static int vida, mun[N_ARMAS], tiro_espera, recarga, pontos, pontos_bot, fim_ronda, fim_jogo, dor;
@@ -1308,6 +1308,10 @@ static void disparar(float x, float y, float z, float ang, const float *olho, co
     }
     if (acertou && !bot.morto) {
         bot.vida -= dano[arma_na_mao];
+        if (!arma_na_mao) {
+            bot.ang = atan2f(x - bot.x, z - bot.z);
+            bot.impacto = 7; /* pequeno recuo e interrupcao apos receber soco */
+        }
         ult_dano = dano[arma_na_mao]; ult_t = 25;
     }
 }
@@ -1325,6 +1329,17 @@ static void pensar_bot(float x, float y, float z)
 
     if (bot.espera) bot.espera--;
     if (bot.recarga && !--bot.recarga) bot.balas = 30;
+
+    /* Reacao ao soco: o bot recua por alguns quadros antes de retomar a IA. */
+    if (bot.impacto > 0) {
+        bot.impacto--;
+        mx = -sinf(bot.ang) * 0.12f;
+        mz = -cosf(bot.ang) * 0.12f;
+        if (!bloqueado(bot.x + mx, 0, bot.z, 999, 999)) bot.x += mx;
+        if (!bloqueado(bot.x, 0, bot.z + mz, 999, 999)) bot.z += mz;
+        bot.passo = 0.0f;
+        return;
+    }
 
     if (visivel) {
         bot.viu++;
